@@ -1,0 +1,19 @@
+[package]
+name = "panggung-io"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+panggung-core.workspace = true
+rbx_dom_weak = "4.3"
+rbx_binary = "3.1"
+rbx_xml = "3.1"
+rbx_types = "3.2"
+rbx_reflection = "7"
+rbx_reflection_database = "3.0"
+gltf = { version = "1.4", default-features = false, features = ["utils", "extensions", "KHR_materials_emissive_strength", "KHR_materials_unlit", "KHR_texture_transform", "names", "extras"] }
+base64 = "0.13"
+urlencoding = "2"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
+serde_json = "1"

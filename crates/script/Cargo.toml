@@ -1,0 +1,15 @@
+[package]
+name = "panggung-script"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+panggung-core.workspace = true
+mlua = { version = "0.12", features = ["luau", "vendored"] }
+rbx_reflection_database = "3.0"
+rbx_reflection = "7"
+rbx_types = "3"
+panggung-io.workspace = true
+panggung-model.workspace = true
+panggung-video.workspace = true

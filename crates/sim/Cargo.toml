@@ -1,0 +1,8 @@
+[package]
+name = "panggung-sim"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+panggung-core.workspace = true

@@ -1,0 +1,27 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+
+[workspace.dependencies]
+panggung-core = { path = "crates/core" }
+panggung-io = { path = "crates/io" }
+panggung-model = { path = "crates/model" }
+panggung-sim = { path = "crates/sim" }
+panggung-gui = { path = "crates/gui" }
+panggung-script = { path = "crates/script" }
+panggung-render = { path = "crates/render" }
+panggung-video = { path = "crates/video" }
+
+# Small development machine: optimize the libraries so that debug builds stay fast to run.
+[profile.dev]
+debug = "line-tables-only"
+[profile.dev.package."*"]
+opt-level = 2
+[profile.release]
+lto = "thin"
+strip = true

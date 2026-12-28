@@ -1,6 +1,6 @@
 //! A headless wgpu renderer: `FrameScene` in, NV12 or RGBA bytes out.
 //!
-//! One video frame = `samples.motion_blur` times [`Renderer::draw`], then one [`Renderer::finish`].
+//! One video frame = one or more times [`Renderer::draw`], then one [`Renderer::finish`].
 //! Textures, meshes, and pipelines are created on first use and reused in later frames.
 
 mod assets;
@@ -29,8 +29,6 @@ use voidcam_core::{Assets, Camera, Error, FrameScene, Post, Result};
 pub struct Samples {
     /// Edge smoothing: 1 (off) or 4.
     pub msaa: u32,
-    /// Number of `draw` calls per video frame; 1 = no motion blur.
-    pub motion_blur: u32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -79,6 +77,8 @@ struct Targets {
 struct Drawn {
     count: u32,
     weight: f32,
+    /// The image is in the motion blur accumulator.
+    blurred: bool,
     post: Post,
     near: f32,
     far: f32,
@@ -96,7 +96,6 @@ fn cut(from: &Camera, to: &Camera) -> bool {
 
 pub struct Renderer {
     size: (u32, u32),
-    samples: Samples,
     cache: Cache,
     pipelines: Pipelines,
     post: PostStack,
@@ -128,7 +127,6 @@ impl Renderer {
         let post = PostStack::new(&gpu, size, &pipelines.depth, samples.msaa > 1);
         let renderer = Self {
             size,
-            samples,
             readback: Readback::new(&gpu, size),
             streams: Streams::new(&gpu),
             targets: Targets::new(&gpu, &pipelines, size, samples.msaa),
@@ -161,7 +159,8 @@ impl Renderer {
         new.into_iter().map(Into::into).collect()
     }
 
-    /// Draw one sub-frame. Called `motion_blur` times per frame with `weight` summing to 1.
+    /// Draw one sub-frame. Motion blur is several calls per frame with `weight` summing to 1; the
+    /// number may differ from frame to frame.
     /// Post-processing and UI are taken from the last call.
     pub fn draw(&mut self, scene: &FrameScene, assets: &Assets, weight: f32) -> Result<()> {
         if !weight.is_finite() || weight <= 0.0 {
@@ -196,7 +195,8 @@ impl Renderer {
         if highlight {
             self.mask_pass(&mut encoder, &prepared, &frame_bind);
         }
-        if self.samples.motion_blur > 1 {
+        let blurred = weight < 1.0;
+        if blurred {
             let sum = self.targets.sum.get_or_insert_with(|| {
                 self.gpu
                     .texture(Texture::target("motion blur", self.size, HDR))
@@ -217,6 +217,7 @@ impl Renderer {
         self.drawn = Drawn {
             count: self.drawn.count + 1,
             weight: self.drawn.weight + weight,
+            blurred,
             post: scene.post.clone(),
             near: scene.camera.near.max(0.001),
             far: scene.camera.far.max(scene.camera.near.max(0.001) * 10.0),
@@ -272,7 +273,7 @@ impl Renderer {
         };
         let mut encoder = self.gpu.encoder();
         let (color, scale) = match &self.targets.sum {
-            Some(sum) if self.samples.motion_blur > 1 => (sum, 1.0 / drawn.weight),
+            Some(sum) if drawn.blurred => (sum, 1.0 / drawn.weight),
             _ => (&self.targets.color, 1.0),
         };
         let input = Input {
@@ -581,9 +582,6 @@ fn check_options(width: u32, height: u32, samples: Samples) -> Result<()> {
             "msaa must be 1 or 4, not {}",
             samples.msaa
         )));
-    }
-    if samples.motion_blur == 0 {
-        return Err(Error::new("motion_blur must be at least 1 (1 = off)"));
     }
     Ok(())
 }

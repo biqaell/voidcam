@@ -143,6 +143,11 @@ impl Player {
         self.runtime.duration()
     }
 
+    /// `Stage.MotionBlur`, if the script set it.
+    pub fn motion_blur(&self) -> Option<u32> {
+        self.runtime.motion_blur()
+    }
+
     /// Advance to second `time`. `false` = the scene has finished and this frame need not be drawn.
     pub fn advance(&mut self, time: f64) -> bool {
         let passed = self.time.map_or(0.0, |t| time - t);

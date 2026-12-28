@@ -7,10 +7,7 @@ use voidcam_core::{
     UiQuad, Vertex,
 };
 
-const PLAIN: Samples = Samples {
-    msaa: 1,
-    motion_blur: 1,
-};
+const PLAIN: Samples = Samples { msaa: 1 };
 
 fn renderer(samples: Samples) -> Renderer {
     Renderer::with_gpu(Gpu::noop(), 64, 36, samples).unwrap()
@@ -155,19 +152,13 @@ fn everything() -> FrameScene {
 #[test]
 fn full_scene_passes_validation() {
     let (scene, assets) = (everything(), assets());
-    for samples in [
-        PLAIN,
-        Samples {
-            msaa: 4,
-            motion_blur: 3,
-        },
-    ] {
+    for samples in [PLAIN, Samples { msaa: 4 }] {
         let mut r = renderer(samples);
-        for format in [Pixels::Nv12, Pixels::Rgba, Pixels::Nv12] {
-            for _ in 0..samples.motion_blur {
-                r.draw(&scene, &assets, 1.0 / samples.motion_blur as f32)
-                    .unwrap();
+        for (format, blur) in [(Pixels::Nv12, 1), (Pixels::Rgba, 3), (Pixels::Nv12, 1)] {
+            for _ in 0..blur {
+                r.draw(&scene, &assets, 1.0 / blur as f32).unwrap();
             }
+            assert_eq!(r.drawn.blurred, blur > 1);
             let bytes = r.finish(format).unwrap();
             assert_eq!(bytes.len() as u64, readback::byte_size((64, 36), format));
         }
@@ -359,26 +350,12 @@ fn unused_assets_are_dropped() {
 
 #[test]
 fn options_are_validated() {
-    let ok = Samples {
-        msaa: 4,
-        motion_blur: 1,
-    };
+    let ok = Samples { msaa: 4 };
     assert!(check_options(1280, 720, ok).is_ok());
     assert!(check_options(7680, 4320, ok).is_ok());
     assert!(check_options(0, 720, ok).is_err());
     assert!(check_options(16384, 16384, ok).is_err());
-    assert!(check_options(1280, 720, Samples { msaa: 3, ..ok }).is_err());
-    assert!(
-        check_options(
-            1280,
-            720,
-            Samples {
-                motion_blur: 0,
-                ..ok
-            }
-        )
-        .is_err()
-    );
+    assert!(check_options(1280, 720, Samples { msaa: 3 }).is_err());
 }
 
 #[test]
@@ -603,7 +580,7 @@ fn occlusion_darkens_ambient_light_only() {
 
 #[test]
 fn smooth_floor_mirrors_a_glowing_box() {
-    for samples in [PLAIN, Samples { msaa: 4, ..PLAIN }] {
+    for samples in [PLAIN, Samples { msaa: 4 }] {
         let Some(mut r) = real(samples) else { return };
         let (mut scene, assets) = stage();
         let mut glow = block(Vec3::new(0.0, 3.0, -2.0), Vec3::new(3.0, 2.0, 1.0), false);
@@ -623,7 +600,7 @@ fn smooth_floor_mirrors_a_glowing_box() {
 
 #[test]
 fn beam_glows_in_the_air_and_stops_at_a_wall() {
-    for samples in [PLAIN, Samples { msaa: 4, ..PLAIN }] {
+    for samples in [PLAIN, Samples { msaa: 4 }] {
         let Some(mut r) = real(samples) else { return };
         let (mut scene, assets) = stage();
         scene.draws.clear();

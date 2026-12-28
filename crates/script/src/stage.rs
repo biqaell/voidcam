@@ -200,6 +200,22 @@ pub fn install(lua: &Lua, r: &Table) -> mlua::Result<()> {
         })?,
     )?;
     r.set(
+        "getMotionBlur",
+        lua.create_function(|lua, ()| Ok(state(lua).motion_blur.get()))?,
+    )?;
+    r.set(
+        "setMotionBlur",
+        lua.create_function(|lua, samples: Option<f64>| {
+            if samples.is_some_and(|n| !((1.0..=64.0).contains(&n) && n.fract() == 0.0)) {
+                return Err(fail(
+                    "Stage.MotionBlur must be a whole number from 1 (off) to 64, or nil",
+                ));
+            }
+            state(lua).motion_blur.set(samples.map(|n| n as u32));
+            Ok(())
+        })?,
+    )?;
+    r.set(
         "finish",
         lua.create_function(|lua, ()| {
             state(lua).finished.set(true);

@@ -71,6 +71,8 @@ pub(crate) struct State {
     time: Cell<f64>,
     /// `Stage.Duration`; empty means waiting for `Stage:Finish()`.
     duration: Cell<Option<f64>>,
+    /// `Stage.MotionBlur`; empty means the recording option decides.
+    motion_blur: Cell<Option<u32>>,
     finished: Cell<bool>,
     watch: watch::Watch,
     queue: RefCell<sched::Queue>,
@@ -301,6 +303,7 @@ impl Runtime {
             options,
             time: Cell::new(0.0),
             duration: Cell::new(None),
+            motion_blur: Cell::new(None),
             finished: Cell::new(false),
             watch: watch::Watch::new(&lua, TIME_LIMIT),
             queue: RefCell::default(),
@@ -510,6 +513,11 @@ impl Runtime {
     /// The `Stage.Duration` a script set; `None` = the scene waits for `Stage:Finish()`.
     pub fn duration(&self) -> Option<f64> {
         self.state.duration.get()
+    }
+
+    /// The `Stage.MotionBlur` a script set; `None` = the recording option decides.
+    pub fn motion_blur(&self) -> Option<u32> {
+        self.state.motion_blur.get()
     }
 
     /// print/warn output since the last call.

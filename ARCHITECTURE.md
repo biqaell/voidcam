@@ -72,15 +72,16 @@ pub struct Runtime; impl Runtime {
   pub fn run_dom_scripts(&mut self) -> Result<()>;                       // active Scripts and `Playing` Sounds of a loaded place
   pub fn step(&mut self, time: f64, dt: f64) -> Result<bool>;            // false = finished; Err = errors in this frame, the scene may continue
   pub fn duration(&self) -> Option<f64>;                                 // Stage.Duration
+  pub fn motion_blur(&self) -> Option<u32>;                             // Stage.MotionBlur, read before each frame
   pub fn take_output(&mut self) -> Vec<String>; }                        // print; warnings are prefixed with "[warning] "
 
 // render
-pub struct Samples { pub msaa: u32 /* 1 or 4 */, pub motion_blur: u32 }
+pub struct Samples { pub msaa: u32 /* 1 or 4 */ }
 pub enum Pixels { Nv12 /* BT.709 limited */, Rgba }
 pub struct Renderer; impl Renderer {
   pub fn new(width: u32, height: u32, samples: Samples) -> Result<Self>; // fallback: WARP / lavapipe
   pub fn adapter(&self) -> String;
-  pub fn draw(&mut self, scene: &FrameScene, assets: &Assets, weight: f32) -> Result<()>; // motion_blur times per frame, weights sum to 1
+  pub fn draw(&mut self, scene: &FrameScene, assets: &Assets, weight: f32) -> Result<()>; // once per blur sample, weights sum to 1
   pub fn finish(&mut self, format: Pixels) -> Result<&[u8]>;                // synchronous
   pub fn finish_queued(&mut self, format: Pixels) -> Result<Option<&[u8]>>; // the frame from two steps earlier; used by `record`
   pub fn flush(&mut self, format: Pixels) -> Result<Option<&[u8]>>;         // after the last frame, until None

@@ -20,10 +20,7 @@ pub struct Look {
 
 impl Look {
     fn samples(self) -> Samples {
-        Samples {
-            msaa: self.msaa,
-            motion_blur: self.blur,
-        }
+        Samples { msaa: self.msaa }
     }
 }
 
@@ -133,7 +130,8 @@ pub fn record(request: &Request, mut progress: impl FnMut(&Progress)) -> Result<
                 if frame == first {
                     began = Instant::now();
                 }
-                let more = player.advance_frame(frame, look.blur, |p, weight| {
+                let blur = player.motion_blur().unwrap_or(look.blur);
+                let more = player.advance_frame(frame, blur, |p, weight| {
                     if shown {
                         draw(p, &mut renderer, weight)?;
                     }
@@ -248,7 +246,8 @@ pub fn shots(
         let mut ended = false;
         while next <= wanted {
             let shown = next == wanted;
-            let more = player.advance_frame(next, look.blur, |p, weight| {
+            let blur = player.motion_blur().unwrap_or(look.blur);
+            let more = player.advance_frame(next, blur, |p, weight| {
                 if shown {
                     draw(p, &mut renderer, weight)?;
                 }

@@ -43,6 +43,7 @@ camera.CFrame = CFrame.lookAt(Vector3.new(0, 6, 18), Vector3.new(0, 2, 0))
 | Member | Meaning |
 |---|---|
 | `Stage.Duration` | Scene length in seconds. May be set at any time, `nil` = unspecified |
+| `Stage.MotionBlur` | Motion blur samples per frame, 1 (off) to 64. May change at any time and counts from the next frame; `nil` = use `--motion-blur`. Set it to 1 in calm shots: N samples take N times as long |
 | `Stage:Finish()` | Finish now; this frame is not recorded |
 | `Stage:Import("file")` | Load `.glb` `.gltf` `.rbxm` `.rbxmx`; returns a Model without a Parent. See `import` |
 | `Stage.Time` | The current second |

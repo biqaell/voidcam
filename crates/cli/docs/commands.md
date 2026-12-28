@@ -16,6 +16,7 @@ voidcam mcp [folder]
 - A scene is a `.luau`, `.lua`, `.rbxlx`, or `.rbxl` file. For a place, its active Scripts and LocalScripts are run.
 - The project folder = the folder the scene file is in. Scripts cannot read anything outside it.
 - `--motion-blur N` computes N samples per frame with a 180 degree shutter: script, physics, and image run N times.
+  A script can set `Stage.MotionBlur` instead, so that only fast shots pay for it (topic `start`).
 - Vertical, for phones: `--size 720x1280`. The width and height of a video must be even.
 - `shot` uses fps to work out the frame; use the same `--fps` as the recording.
 - `record` and `shot` stop if the script fails while loading. An error in the middle of the scene does not stop the

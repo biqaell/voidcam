@@ -397,14 +397,22 @@ fn stage_controls_length() {
         assert(Stage.FPS == 30 and Stage.Size == Vector2.new(1280, 720) and Stage.Time == 0 and Stage.Duration == nil)
         assert(not pcall(function() Stage.Duration = -1 end) and not pcall(function() Stage.Time = 1 end))
         Stage.Duration = 1
+        assert(Stage.MotionBlur == nil)
+        for _, bad in { 0, 65, 1.5, 0 / 0 } do
+            assert(not pcall(function() Stage.MotionBlur = bad end))
+        end
+        Stage.MotionBlur = 6
+        assert(Stage.MotionBlur == 6)
+        task.delay(0.5, function() Stage.MotionBlur = nil end)
         "#,
     )
     .unwrap();
+    assert_eq!(s.rt.motion_blur(), Some(6));
     let mut frames = 0;
     while s.steps(1).unwrap() {
         frames += 1;
     }
-    assert_eq!(frames, 30);
+    assert_eq!((frames, s.rt.motion_blur()), (30, None));
     let mut s = Stage::new();
     s.run("task.wait(0.5) Stage:Finish()").unwrap();
     assert!(s.steps(15).unwrap());

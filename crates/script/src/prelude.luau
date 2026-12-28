@@ -631,6 +631,7 @@ end
 
 local readers = {
 	Duration = R.getDuration,
+	MotionBlur = R.getMotionBlur,
 	Time = now,
 	FPS = function()
 		return R.fps
@@ -656,13 +657,16 @@ Stage = setmetatable({}, {
 		if read then
 			return read()
 		end
-		return stageMethods[key] or error(`'{key}' is not a member of Stage. Available: Import, Finish, Duration, FPS, Size, Time`)
+		return stageMethods[key] or error(`'{key}' is not a member of Stage. Available: Import, Finish, Duration, MotionBlur, FPS, Size, Time`)
 	end,
 	__newindex = function(_, key, value)
-		if key ~= "Duration" then
-			error(`Stage.{key} cannot be set; only Stage.Duration can`)
+		if key == "Duration" then
+			R.setDuration(value)
+		elseif key == "MotionBlur" then
+			R.setMotionBlur(value)
+		else
+			error(`Stage.{key} cannot be set; only Stage.Duration and Stage.MotionBlur can`)
 		end
-		R.setDuration(value)
 	end,
 	__tostring = function()
 		return "Stage"

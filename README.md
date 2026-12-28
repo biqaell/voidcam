@@ -6,8 +6,8 @@
 
 Write a scene in Luau. Get an MP4. Fully headless, no Roblox Studio, no render queue.
 
-[![CI](https://github.com/skenarix-oss/voidcam/actions/workflows/ci.yml/badge.svg)](https://github.com/skenarix-oss/voidcam/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/skenarix-oss/voidcam)](https://github.com/skenarix-oss/voidcam/releases/latest)
+[![CI](https://github.com/biqaell/voidcam/actions/workflows/ci.yml/badge.svg)](https://github.com/biqaell/voidcam/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/biqaell/voidcam)](https://github.com/biqaell/voidcam/releases/latest)
 [![License](https://img.shields.io/badge/license-MIT%20or%20Apache--2.0-blue)](#license)
 
 <img src="docs/demo.gif" alt="An island of blocks assembles in space, a blocky hero lands on it, and the title voidcam appears" width="800">
@@ -31,14 +31,14 @@ Write a scene in Luau. Get an MP4. Fully headless, no Roblox Studio, no render q
 **Windows**, in PowerShell:
 ```powershell
 winget install Gyan.FFmpeg
-irm https://raw.githubusercontent.com/skenarix-oss/voidcam/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/biqaell/voidcam/main/install.ps1 | iex
 ```
 The [script](install.ps1) downloads the latest release, verifies its checksum, and adds it to your `PATH`. You can also take the zip from
-[Releases](https://github.com/skenarix-oss/voidcam/releases/latest) yourself. The program is not code-signed, so SmartScreen may warn.
+[Releases](https://github.com/biqaell/voidcam/releases/latest) yourself. The program is not code-signed, so SmartScreen may warn.
 
 **From source** (needs [Rust](https://rustup.rs), a C++ compiler, and ffmpeg 4.4 or newer):
 ```sh
-cargo install --git https://github.com/skenarix-oss/voidcam voidcam
+cargo install --git https://github.com/biqaell/voidcam voidcam
 ```
 
 Then run `voidcam info` to see the GPU and encoder that will be used.
@@ -134,7 +134,7 @@ All options: `voidcam <command> --help`.
 The `synth/` folder belongs to the tool: its contents are overwritten every time a scene that uses `Synth` runs.
 
 ## Status
-Version 0.1, tested on one Windows PC so far. Expect rough edges, and please [report them](https://github.com/skenarix-oss/voidcam/issues).
+Version 0.1, tested on one Windows PC so far. Expect rough edges, and please [report them](https://github.com/biqaell/voidcam/issues).
 - macOS and Linux have no download yet and have not been tried on real hardware.
 - `convert` is experimental: meshes from a GLB do not show up in Roblox Studio yet.
 - GLB files that already contain bones and animation are untested. There is no automatic rigging.

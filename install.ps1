@@ -4,7 +4,7 @@ $ProgressPreference = 'SilentlyContinue'
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 
 $name = 'voidcam-windows-x86_64'
-$base = 'https://github.com/skenarix-oss/voidcam/releases/latest/download'
+$base = 'https://github.com/biqaell/voidcam/releases/latest/download'
 $target = Join-Path $env:LOCALAPPDATA 'Programs\voidcam'
 $temp = Join-Path ([IO.Path]::GetTempPath()) ('voidcam-' + [guid]::NewGuid())
 New-Item -ItemType Directory $temp | Out-Null

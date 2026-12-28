@@ -4,21 +4,23 @@
 
 **The headless 3D camera for AI agents.**
 
-Write a scene in Luau. Get an MP4. Fully headless, no Roblox Studio, no render queue.
+### Don't render. Just record.
+
+Write a scene in Luau and record it straight to MP4. Fully headless, no Roblox Studio, no dedicated GPU.
 
 [![CI](https://github.com/biqaell/voidcam/actions/workflows/ci.yml/badge.svg)](https://github.com/biqaell/voidcam/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/biqaell/voidcam)](https://github.com/biqaell/voidcam/releases/latest)
 [![License](https://img.shields.io/badge/license-MIT%20or%20Apache--2.0-blue)](#license)
 
-<img src="docs/demo.gif" alt="An island of blocks assembles in space, a blocky hero lands on it, and the title voidcam appears" width="800">
+<img src="docs/demo.gif" alt="Typed code shapes a drop of liquid metal, a glowing manta ray leaps out of a purple sea in front of a ringed planet, and the title voidcam appears" width="800">
 
-*This whole video is [one Luau file](examples/void/main.luau): no models, no textures, no sound files. [Watch it with sound](docs/demo.mp4).*
+*This whole video is [one Luau file](examples/manta/main.luau): no models, no textures, no sound files. [Watch all 29 seconds with sound](docs/demo.mp4).*
 
 </div>
 
 ## Why voidcam
-- **Records in about real time.** The 9-second demo above records in 8.1 seconds on a 2016 laptop chip with integrated graphics. There is no render
-  queue to wait for.
+- **Don't render. Just record.** The GPU draws every frame the way a game does, so there is no slow offline render. On a 2016 laptop chip
+  with integrated graphics, simple scenes record in about real time and the heavy 29-second demo above takes 70 seconds.
 - **Runs on modest hardware.** No dedicated GPU needed. About 260 MB of RAM, plus ffmpeg.
 - **One 21 MB program.** No editor to install. The only extra is ffmpeg.
 - **Made for the agent loop.** An AI agent writes the scene, `check`s it, looks at the frames from `shot`, fixes it, and records. The API
@@ -67,7 +69,7 @@ spin:Play()
 
 workspace.CurrentCamera.CFrame = CFrame.lookAt(Vector3.new(6, 6, 10), Vector3.new(0, 2, 0))
 ```
-Start with `voidcam docs start`, or play with the [demo scene](examples/void/main.luau).
+Start with `voidcam docs start`, or play with the [small example](examples/void/main.luau) or the [demo above](examples/manta/main.luau).
 
 ## Use it with an AI agent
 Replace the path with your video project folder. The MCP tools only read and write inside that folder.
@@ -98,7 +100,8 @@ The slowest of several runs, measured on an Intel i5-7200U (2016) with integrate
 
 | Scene | Video | Time to record |
 |---|---:|---:|
-| [The demo above](examples/void/main.luau): 331 parts, particles, bloom, sound | 9 s | 8.1 s |
+| [The demo above](examples/manta/main.luau), one run: a sea, a manta, and a drop reshaped every frame, hundreds of sounds | 29 s | 70 s |
+| [Small example](examples/void/main.luau): 331 parts, particles, bloom, sound | 9 s | 8.1 s |
 | Effect-heavy character entrance with smoke, lightning, and a textured GLB | 12 s | 12.3 s |
 | Two skinned meshes bending on a plain floor | 3 s | 1.7 s |
 

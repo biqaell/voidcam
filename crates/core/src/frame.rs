@@ -180,6 +180,8 @@ pub struct Light {
     /// Cosine of half the cone angle; -1 for a point light.
     pub cone: f32,
     pub shadows: bool,
+    /// Strength of the visible cone of light in the air, 0..1; 0 = off.
+    pub beam: f32,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -248,6 +250,10 @@ pub struct Environment {
     /// Exponential fog density per stud.
     pub fog_density: f32,
     pub shadows: bool,
+    /// Screen-space ambient occlusion, 0..1; 0 = off.
+    pub ambient_occlusion: f32,
+    /// Screen-space reflections on smooth surfaces, 0..1; 0 = off.
+    pub reflections: f32,
 }
 
 impl Default for Environment {
@@ -262,6 +268,8 @@ impl Default for Environment {
             fog_color: Vec3::new(0.55, 0.70, 0.90),
             fog_density: 0.0,
             shadows: true,
+            ambient_occlusion: 0.0,
+            reflections: 0.0,
         }
     }
 }

@@ -10,15 +10,17 @@ mod math;
 mod pipelines;
 mod post;
 mod readback;
+mod screen;
 mod shaders;
 
 use assets::Cache;
 use frame::{Batch, Blended, Builder, FrameUniform, Prepared};
 use gpu::{Gpu, Stream, Texture};
-use math::SHADOW_SIZE;
-use pipelines::{DEPTH, HDR, Kind, LDR, Pipelines};
+use math::{LAMP_LAYERS, LAMP_SIZE, SHADOW_SIZE};
+use pipelines::{DEPTH, Extra, HDR, Kind, LDR, Pipelines};
 use post::{Input, PostStack};
 use readback::Readback;
+use screen::Screen;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 use voidcam_core::{Assets, Camera, Error, FrameScene, Post, Result};
@@ -61,7 +63,11 @@ struct Targets {
     depth: wgpu::TextureView,
     depth_bind: wgpu::BindGroup,
     shadow_layers: [wgpu::TextureView; 2],
-    shadow_bind: wgpu::BindGroup,
+    shadow_array: wgpu::TextureView,
+    /// Lamp shadow maps: every layer on its own, then all of them. Created on first use.
+    lamps: Option<(Vec<wgpu::TextureView>, wgpu::TextureView)>,
+    screen: Option<Screen>,
+    scene_bind: wgpu::BindGroup,
     result: wgpu::TextureView,
     /// Motion blur accumulator and Highlight mask; created on first use.
     sum: Option<wgpu::TextureView>,
@@ -177,10 +183,13 @@ impl Renderer {
         .build(scene, self.size)?;
         self.streams.write(&self.gpu, &prepared)?;
         self.prepare_pipelines(&prepared);
+        self.targets
+            .prepare(&self.gpu, &self.pipelines, self.size, &prepared);
         let frame_bind = self.streams.bind(&self.gpu, &self.pipelines.frame);
 
         let mut encoder = self.gpu.encoder();
         self.shadow_passes(&mut encoder, &prepared, &frame_bind);
+        self.screen_passes(&mut encoder, &prepared, &frame_bind);
         self.scene_passes(&mut encoder, &prepared, &frame_bind);
         // The mask is only read by `finish`, so the last sub-frame decides.
         let highlight = !prepared.highlights.is_empty();
@@ -297,7 +306,21 @@ impl Renderer {
 
     fn prepare_pipelines(&mut self, prepared: &Prepared) {
         let mut kinds = vec![Kind::Sky];
-        kinds.extend(prepared.opaque.iter().map(|b| mesh_kind(b, false)));
+        kinds.extend(
+            prepared
+                .opaque
+                .iter()
+                .map(|b| mesh_kind(b, false, prepared)),
+        );
+        kinds.extend(prepared.lamps.iter().flatten().map(depth_kind));
+        if prepared.occlusion || prepared.reflections {
+            kinds.extend(prepared.opaque.iter().map(depth_kind));
+        }
+        let glossy = prepared.opaque.iter().filter(|b| b.glossy);
+        kinds.extend(glossy.map(|b| gloss_kind(b, prepared)));
+        if !prepared.beams.is_empty() {
+            kinds.push(Kind::Beam);
+        }
         kinds.extend(
             prepared
                 .shadows
@@ -305,7 +328,7 @@ impl Renderer {
                 .flatten()
                 .map(|b| Kind::Shadow { cutout: b.cutout }),
         );
-        kinds.extend(prepared.blended.iter().map(blended_kind));
+        kinds.extend(prepared.blended.iter().map(|b| blended_kind(b, prepared)));
         if !prepared.highlights.is_empty() {
             kinds.push(Kind::Mask);
         }
@@ -341,10 +364,62 @@ impl Renderer {
                 draw_batch(&mut pass, batch);
             }
         }
+        let layers = self.targets.lamps.iter().flat_map(|l| &l.0);
+        for ((layer, batches), slot) in layers
+            .zip(&prepared.lamps)
+            .zip(1 + prepared.shadows.len()..)
+        {
+            self.depth_pass(encoder, layer, batches, frame, slot);
+        }
+    }
+
+    /// Reversed depth, seen by the camera in uniform `slot`.
+    fn depth_pass(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        target: &wgpu::TextureView,
+        batches: &[Batch],
+        frame: &wgpu::BindGroup,
+        slot: usize,
+    ) {
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("depth"),
+            depth_stencil_attachment: Some(depth_attachment(
+                target,
+                Some(wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(0.0),
+                    store: wgpu::StoreOp::Store,
+                }),
+            )),
+            ..Default::default()
+        });
+        pass.set_bind_group(0, frame, &[(slot * UNIFORM_STRIDE) as u32]);
+        pass.set_vertex_buffer(1, self.streams.order.buffer.slice(..));
+        for batch in batches {
+            pass.set_pipeline(self.pipelines.get(depth_kind(batch)));
+            draw_batch(&mut pass, batch);
+        }
+    }
+
+    fn screen_passes(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        prepared: &Prepared,
+        frame: &wgpu::BindGroup,
+    ) {
+        let Some(screen) = &self.targets.screen else {
+            return;
+        };
+        if prepared.occlusion || prepared.reflections {
+            self.depth_pass(encoder, &screen.depth, &prepared.opaque, frame, 0);
+        }
+        if prepared.occlusion {
+            screen.occlusion_passes(encoder, frame);
+        }
     }
 
     fn scene_passes(
-        &self,
+        &mut self,
         encoder: &mut wgpu::CommandEncoder,
         prepared: &Prepared,
         frame: &wgpu::BindGroup,
@@ -352,7 +427,8 @@ impl Renderer {
         let t = &self.targets;
         let view = t.multisampled.as_ref().unwrap_or(&t.color);
         let resolve = t.multisampled.as_ref().map(|_| &t.color);
-        let split = !prepared.blended.is_empty();
+        let split =
+            !prepared.blended.is_empty() || !prepared.beams.is_empty() || prepared.reflections;
         let store = |last: bool| {
             if last && resolve.is_some() {
                 wgpu::StoreOp::Discard
@@ -366,7 +442,7 @@ impl Renderer {
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                     view,
                     depth_slice: None,
-                    resolve_target: resolve.filter(|_| !split),
+                    resolve_target: resolve.filter(|_| !split || prepared.reflections),
                     ops: wgpu::Operations {
                         load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
                         store: store(!split),
@@ -382,10 +458,10 @@ impl Renderer {
                 ..Default::default()
             });
             pass.set_bind_group(0, frame, &[0]);
-            pass.set_bind_group(2, &t.shadow_bind, &[]);
+            pass.set_bind_group(2, &t.scene_bind, &[]);
             pass.set_vertex_buffer(1, self.streams.order.buffer.slice(..));
             for batch in &prepared.opaque {
-                pass.set_pipeline(self.pipelines.get(mesh_kind(batch, false)));
+                pass.set_pipeline(self.pipelines.get(mesh_kind(batch, false, prepared)));
                 draw_batch(&mut pass, batch);
             }
             // The sky last: only pixels that are not covered yet.
@@ -394,6 +470,10 @@ impl Renderer {
         }
         if !split {
             return;
+        }
+        if let (true, Some(screen)) = (prepared.reflections, &t.screen) {
+            self.post
+                .shrink(&self.gpu, encoder, &t.color, &screen.levels);
         }
         // Depth is only read, so the soft particle shader may use it at the same time.
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -411,11 +491,24 @@ impl Renderer {
             ..Default::default()
         });
         pass.set_bind_group(0, frame, &[0]);
+        pass.set_bind_group(2, &t.scene_bind, &[]);
+        for batch in prepared.opaque.iter().filter(|b| b.glossy) {
+            pass.set_vertex_buffer(1, self.streams.order.buffer.slice(..));
+            pass.set_pipeline(self.pipelines.get(gloss_kind(batch, prepared)));
+            draw_batch(&mut pass, batch);
+        }
+        for (light, [x, y, w, h]) in &prepared.beams {
+            pass.set_pipeline(self.pipelines.get(Kind::Beam));
+            pass.set_bind_group(1, &t.depth_bind, &[]);
+            pass.set_scissor_rect(*x, *y, *w, *h);
+            pass.draw(0..3, *light..light + 1);
+        }
+        pass.set_scissor_rect(0, 0, self.size.0, self.size.1);
         for layer in &prepared.blended {
-            pass.set_pipeline(self.pipelines.get(blended_kind(layer)));
+            pass.set_pipeline(self.pipelines.get(blended_kind(layer, prepared)));
             match layer {
                 Blended::Mesh(batch) => {
-                    pass.set_bind_group(2, &t.shadow_bind, &[]);
+                    pass.set_bind_group(2, &t.scene_bind, &[]);
                     pass.set_vertex_buffer(1, self.streams.order.buffer.slice(..));
                     draw_batch(&mut pass, batch);
                 }
@@ -495,17 +588,38 @@ fn check_options(width: u32, height: u32, samples: Samples) -> Result<()> {
     Ok(())
 }
 
-fn mesh_kind(batch: &Batch, blended: bool) -> Kind {
+fn mesh_kind(batch: &Batch, blended: bool, prepared: &Prepared) -> Kind {
     Kind::Mesh {
         cull: batch.cull,
         blended,
         pattern: batch.pattern,
+        extra: Extra {
+            lamp_shadows: !prepared.lamps.is_empty(),
+            occlusion: prepared.occlusion,
+            // Opaque surfaces get theirs afterwards from `gloss_kind`: the scene must be complete.
+            reflections: blended && batch.glossy,
+        },
     }
 }
 
-fn blended_kind(layer: &Blended) -> Kind {
+fn gloss_kind(batch: &Batch, prepared: &Prepared) -> Kind {
+    Kind::Gloss {
+        cull: batch.cull,
+        pattern: batch.pattern,
+        occlusion: prepared.occlusion,
+    }
+}
+
+fn depth_kind(batch: &Batch) -> Kind {
+    Kind::Depth {
+        cull: batch.cull,
+        cutout: batch.cutout,
+    }
+}
+
+fn blended_kind(layer: &Blended, prepared: &Prepared) -> Kind {
     match layer {
-        Blended::Mesh(b) => mesh_kind(b, true),
+        Blended::Mesh(b) => mesh_kind(b, true, prepared),
         Blended::Sprites(..) => Kind::Sprite,
         Blended::Ribbon(..) => Kind::Ribbon,
     }
@@ -547,8 +661,8 @@ impl Streams {
     }
 
     fn write(&mut self, gpu: &Gpu, p: &Prepared) -> Result<()> {
-        // Always three slots so the size of the buffer is fixed.
-        let mut uniforms = vec![0u8; UNIFORM_STRIDE * 3];
+        // At least three slots so the size of the buffer rarely changes.
+        let mut uniforms = vec![0u8; UNIFORM_STRIDE * p.uniforms.len().max(3)];
         for (slot, uniform) in uniforms
             .as_chunks_mut::<UNIFORM_STRIDE>()
             .0
@@ -597,17 +711,7 @@ impl Targets {
         let mut spec = Texture::target("shadow", (SHADOW_SIZE, SHADOW_SIZE), DEPTH);
         spec.layers = 2;
         let shadow = gpu.texture(spec);
-        let sampler = gpu.device.create_sampler(&wgpu::SamplerDescriptor {
-            label: Some("shadow"),
-            mag_filter: wgpu::FilterMode::Linear,
-            min_filter: wgpu::FilterMode::Linear,
-            compare: Some(wgpu::CompareFunction::LessEqual),
-            ..Default::default()
-        });
-        let layers = shadow.create_view(&wgpu::TextureViewDescriptor {
-            dimension: Some(wgpu::TextureViewDimension::D2Array),
-            ..Default::default()
-        });
+        let shadow_array = array_view(&shadow);
         Self {
             multisampled: (msaa > 1).then(|| make("msaa color", HDR, msaa)),
             color: make("color", HDR, 1),
@@ -616,26 +720,101 @@ impl Targets {
                 vec![wgpu::BindingResource::TextureView(&depth)],
             ),
             depth,
-            shadow_layers: [0, 1].map(|layer| {
-                shadow.create_view(&wgpu::TextureViewDescriptor {
-                    dimension: Some(wgpu::TextureViewDimension::D2),
-                    base_array_layer: layer,
-                    array_layer_count: Some(1),
-                    ..Default::default()
-                })
-            }),
-            shadow_bind: gpu.bind(
-                &pipelines.shadow,
-                vec![
-                    wgpu::BindingResource::TextureView(&layers),
-                    wgpu::BindingResource::Sampler(&sampler),
-                ],
-            ),
+            shadow_layers: [0, 1].map(|layer| layer_view(&shadow, layer)),
+            scene_bind: scene_bind(gpu, pipelines, &shadow_array, None, None),
+            shadow_array,
+            lamps: None,
+            screen: None,
             result: make("output", LDR, 1),
             sum: None,
             mask: None,
         }
     }
+
+    /// Create what this frame needs for the first time.
+    fn prepare(&mut self, gpu: &Gpu, pipelines: &Pipelines, size: (u32, u32), p: &Prepared) {
+        let lamps = !p.lamps.is_empty() && self.lamps.is_none();
+        if lamps {
+            let mut spec = Texture::target("lamp shadows", (LAMP_SIZE, LAMP_SIZE), DEPTH);
+            spec.layers = LAMP_LAYERS as u32;
+            let maps = gpu.texture(spec);
+            let layers = (0..LAMP_LAYERS as u32).map(|layer| layer_view(&maps, layer));
+            self.lamps = Some((layers.collect(), array_view(&maps)));
+        }
+        let screen = (p.occlusion || p.reflections) && self.screen.is_none();
+        if screen {
+            self.screen = Some(Screen::new(gpu, &pipelines.frame, size));
+        }
+        if lamps || screen {
+            self.scene_bind = scene_bind(
+                gpu,
+                pipelines,
+                &self.shadow_array,
+                self.lamps.as_ref().map(|l| &l.1),
+                self.screen.as_ref(),
+            );
+        }
+    }
+}
+
+fn layer_view(texture: &wgpu::Texture, layer: u32) -> wgpu::TextureView {
+    texture.create_view(&wgpu::TextureViewDescriptor {
+        dimension: Some(wgpu::TextureViewDimension::D2),
+        base_array_layer: layer,
+        array_layer_count: Some(1),
+        ..Default::default()
+    })
+}
+
+fn array_view(texture: &wgpu::Texture) -> wgpu::TextureView {
+    texture.create_view(&wgpu::TextureViewDescriptor {
+        dimension: Some(wgpu::TextureViewDimension::D2Array),
+        ..Default::default()
+    })
+}
+
+/// Tiny empty textures stand in for whatever does not exist.
+fn scene_bind(
+    gpu: &Gpu,
+    pipelines: &Pipelines,
+    shadows: &wgpu::TextureView,
+    lamps: Option<&wgpu::TextureView>,
+    screen: Option<&Screen>,
+) -> wgpu::BindGroup {
+    use wgpu::BindingResource as R;
+    let sampler = |label, compare| {
+        gpu.device.create_sampler(&wgpu::SamplerDescriptor {
+            label: Some(label),
+            mag_filter: wgpu::FilterMode::Linear,
+            min_filter: wgpu::FilterMode::Linear,
+            mipmap_filter: wgpu::MipmapFilterMode::Linear,
+            compare,
+            ..Default::default()
+        })
+    };
+    let empty = |format| gpu.texture(Texture::target("empty", (1, 1), format));
+    let (depth, color) = (empty(DEPTH), empty(LDR));
+    let (depth_array, depth, color) = (
+        array_view(&depth),
+        depth.create_view(&Default::default()),
+        color.create_view(&Default::default()),
+    );
+    gpu.bind(
+        &pipelines.scene,
+        vec![
+            R::TextureView(shadows),
+            R::Sampler(&sampler("shadow", Some(wgpu::CompareFunction::LessEqual))),
+            R::TextureView(lamps.unwrap_or(&depth_array)),
+            R::Sampler(&sampler(
+                "lamp shadow",
+                Some(wgpu::CompareFunction::GreaterEqual),
+            )),
+            R::TextureView(screen.map_or(&color, |s| &s.occlusion)),
+            R::TextureView(screen.map_or(&depth, |s| &s.depth)),
+            R::TextureView(screen.map_or(&color, |s| &s.color)),
+            R::Sampler(&sampler("mirrored scene", None)),
+        ],
+    )
 }
 
 #[cfg(test)]

@@ -37,6 +37,18 @@ pub fn sun(clock: f32, latitude: f32) -> Vec3 {
     Vec3::new(s, -c, 0.0) * tilt.cos() + Vec3::Z * tilt.sin()
 }
 
+/// A 0..1 attribute that switches on an effect; missing = off.
+pub fn strength(dom: &Dom, id: Id, name: &str, warn: &mut Warnings) -> f32 {
+    match dom.get(id).attributes.get(name) {
+        None => 0.0,
+        Some(Value::Number(n)) if n.is_finite() => n.clamp(0.0, 1.0) as f32,
+        Some(_) => {
+            warn.once(format!("The attribute {name} must be a number from 0 to 1"));
+            0.0
+        }
+    }
+}
+
 pub fn environment(dom: &Dom, warn: &mut Warnings) -> Environment {
     let Some(id) = dom.child_of_class(dom.root(), "Lighting") else {
         return Environment::default();
@@ -148,6 +160,8 @@ pub fn environment(dom: &Dom, warn: &mut Warnings) -> Environment {
         fog_color,
         fog_density,
         shadows: dom.bool(id, "GlobalShadows", true),
+        ambient_occlusion: strength(dom, id, "AmbientOcclusion", warn),
+        reflections: strength(dom, id, "Reflections", warn),
     }
 }
 

@@ -64,7 +64,9 @@ impl Extractor {
                     }
                     self.part(dom, id, marks.get(&id), assets, warn, &mut scene.draws);
                 }
-                "PointLight" | "SpotLight" | "SurfaceLight" => scene.lights.extend(light(dom, id)),
+                "PointLight" | "SpotLight" | "SurfaceLight" => {
+                    scene.lights.extend(light(dom, id, warn))
+                }
                 "ParticleEmitter" | "Fire" | "Smoke" | "Sparkles" => {
                     if let Some(e) = emitters.list.get(&id) {
                         let look = look(dom, id);
@@ -239,7 +241,7 @@ fn highlights(dom: &Dom, ids: &[Id], warn: &mut Warnings) -> Marks {
     out
 }
 
-fn light(dom: &Dom, id: Id) -> Option<Light> {
+fn light(dom: &Dom, id: Id, warn: &mut Warnings) -> Option<Light> {
     if !dom.bool(id, "Enabled", true) {
         return None;
     }
@@ -263,7 +265,18 @@ fn light(dom: &Dom, id: Id) -> Option<Light> {
         range: n("Range", if class == "PointLight" { 8.0 } else { 16.0 }).clamp(0.0, 120.0),
         cone: -1.0,
         shadows: dom.bool(id, "Shadows", false),
+        beam: lighting::strength(dom, id, "Beam", warn),
     };
+    if light.beam > 0.0 && class != "SpotLight" {
+        warn.once(format!(
+            "The Beam attribute only works on a SpotLight, not on a {class}"
+        ));
+        light.beam = 0.0;
+    }
+    if light.shadows && class == "SurfaceLight" {
+        warn.once("SurfaceLight does not cast shadows yet; use a SpotLight or PointLight");
+        light.shadows = false;
+    }
     if light.range <= 0.0 || light.color == Vec3::ZERO {
         return None;
     }

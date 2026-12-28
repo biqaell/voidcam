@@ -109,6 +109,7 @@ fn everything() -> FrameScene {
         range: 12.0,
         cone: 0.7,
         shadows: true,
+        beam: 0.5,
     };
     let mut scene = FrameScene {
         draws: vec![

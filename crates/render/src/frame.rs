@@ -1,7 +1,10 @@
 //! Turns `FrameScene` into a sorted and culled list of instances and draw batches.
 use crate::assets::{Cache, Material, Mesh};
 use crate::gpu::Gpu;
-use crate::math::{Bounds, Cascade, View, light_tiles, shadow_splits};
+use crate::math::{
+    Bounds, Cascade, LAMP_LAYERS, View, lamp_faces, lamp_rect, lamp_view, lamp_weight, light_tiles,
+    shadow_splits,
+};
 use std::collections::{BTreeSet, HashMap};
 use std::ops::Range;
 use std::sync::Arc;
@@ -12,6 +15,8 @@ pub const UNLIT: u32 = 1;
 pub const NORMAL_MAP: u32 = 2;
 pub const SKINNED: u32 = 4;
 pub const MIRRORED: u32 = 8;
+/// Rougher surfaces do not mirror the screen.
+pub const MIRROR_ROUGH: f32 = 0.35;
 
 type F4 = [f32; 4];
 
@@ -33,6 +38,7 @@ pub struct FrameUniform {
     pub sky_horizon: F4,
     pub fog: F4,
     pub lights: [u32; 4],
+    pub effects: F4,
 }
 
 #[repr(C)]
@@ -59,6 +65,7 @@ pub struct GpuLight {
     pub position: F4,
     pub color: F4,
     pub direction: F4,
+    pub extra: F4,
 }
 
 #[repr(C)]
@@ -111,6 +118,8 @@ pub struct Batch {
     /// Uses the texture's alpha when drawing shadows.
     pub cutout: bool,
     pub pattern: bool,
+    /// Smooth enough to mirror the screen; only set while reflections are on.
+    pub glossy: bool,
     /// A slice of `Prepared::order`.
     pub range: Range<u32>,
 }
@@ -123,7 +132,7 @@ pub enum Blended {
 
 #[derive(Default)]
 pub struct Prepared {
-    /// The main camera, then one per active shadow cascade.
+    /// The main camera, then one per active shadow cascade, then one per lamp shadow map.
     pub uniforms: Vec<FrameUniform>,
     pub instances: Vec<Instance>,
     pub bones: Vec<Bone>,
@@ -134,6 +143,12 @@ pub struct Prepared {
     pub opaque: Vec<Batch>,
     pub blended: Vec<Blended>,
     pub shadows: Vec<Vec<Batch>>,
+    /// One list per layer of the lamp shadow maps.
+    pub lamps: Vec<Vec<Batch>>,
+    /// Light number and screen rectangle of every visible cone.
+    pub beams: Vec<(u32, [u32; 4])>,
+    pub occlusion: bool,
+    pub reflections: bool,
     pub highlights: Vec<Batch>,
     pub sprites: Vec<GpuSprite>,
     pub ribbons: Vec<RibbonVertex>,
@@ -149,6 +164,7 @@ struct Item {
     bounds: Bounds,
     cutout: bool,
     pattern: bool,
+    glossy: bool,
 }
 
 pub struct Builder<'a> {
@@ -187,8 +203,14 @@ impl Builder<'_> {
                 "A color of Lighting, Atmosphere, or ColorCorrectionEffect",
             ));
         }
+        if !env.ambient_occlusion.is_finite() || !env.reflections.is_finite() {
+            return Err(bad("The AmbientOcclusion or Reflections attribute"));
+        }
+        out.occlusion = env.ambient_occlusion > 0.0;
+        out.reflections = env.reflections > 0.0;
         let sun = env.sun_direction.normalize_or(Vec3::Y);
         let shadows = env.shadows && env.sun_color.max_element() > 1e-3;
+        let lamp_shadows = env.shadows && scene.lights.iter().any(|l| l.shadows);
 
         let (mut opaque, mut see_through, mut casters, mut marked) =
             (vec![], vec![], vec![], vec![]);
@@ -205,7 +227,8 @@ impl Builder<'_> {
                 base_blended = blended;
             }
             let item = Arc::new(item);
-            let casts = shadows && draw.cast_shadow && draw.material.color.w >= 0.5;
+            let casts =
+                (shadows || lamp_shadows) && draw.cast_shadow && draw.material.color.w >= 0.5;
             if casts {
                 casters.push(item.clone());
             }
@@ -245,14 +268,31 @@ impl Builder<'_> {
         out.highlights = group(marked.iter(), &mut out.order, batch_key);
 
         let mut uniform = uniform(scene, &view, sun, size);
-        self.lights(scene, &view, &mut uniform, &mut out)?;
-        if !casters.is_empty() && content > 0.0 {
+        let maps = self.lights(scene, &view, size, &mut uniform, &mut out)?;
+        if shadows && !casters.is_empty() && content > 0.0 {
             self.cascades(&view, sun, content, &casters, &mut uniform, &mut out);
         }
         out.uniforms.insert(0, uniform);
         // The cascade matrix goes through `view_proj` so that the vertex shader is the same.
         for (i, slot) in out.uniforms.iter_mut().enumerate().skip(1) {
             slot.view_proj = uniform.light_view_proj[i - 1];
+        }
+        let key = |i: &Item| {
+            (
+                i.cutout,
+                i.cull,
+                if i.cutout { i.material.id } else { 0 },
+                i.mesh.id,
+            )
+        };
+        for map in maps {
+            let mut hit: Vec<_> = casters.iter().filter(|i| map.sees(&i.bounds)).collect();
+            hit.sort_by_key(|i| key(i));
+            out.lamps.push(group(hit.into_iter(), &mut out.order, key));
+            out.uniforms.push(FrameUniform {
+                view_proj: map.view_proj.to_cols_array_2d(),
+                ..uniform
+            });
         }
 
         self.blended(scene, &view, see_through, &mut out)?;
@@ -356,6 +396,9 @@ impl Builder<'_> {
             instance,
             cutout: m.alpha_cutoff > 0.0 || soft_alpha,
             pattern: m.pattern != Pattern::None,
+            glossy: out.reflections
+                && !m.unlit
+                && (m.roughness < MIRROR_ROUGH || m.surface_map.is_some()),
             mesh,
             material,
             cull,
@@ -364,16 +407,22 @@ impl Builder<'_> {
         Ok(Some((item, m.color.w < 0.999 || soft_alpha)))
     }
 
+    /// Returns the cameras of the lamp shadow maps.
     fn lights(
         &mut self,
         scene: &FrameScene,
         view: &View,
+        size: (u32, u32),
         uniform: &mut FrameUniform,
         out: &mut Prepared,
-    ) -> Result<()> {
+    ) -> Result<Vec<View>> {
         let mut seen: Vec<Light> = vec![];
         for light in &scene.lights {
-            if !light.position.is_finite() || !light.range.is_finite() || !light.color.is_finite() {
+            if !light.position.is_finite()
+                || !light.range.is_finite()
+                || !light.color.is_finite()
+                || !light.beam.is_finite()
+            {
                 return Err(bad("Light"));
             }
             if light.range <= 0.0 || light.color.max_element() <= 0.0 {
@@ -382,25 +431,49 @@ impl Builder<'_> {
             if !view.sees_sphere(light.position, light.range) {
                 continue;
             }
-            if light.shadows {
-                self.warnings.insert(
-                    "PointLight/SpotLight with Shadows = true is drawn without shadows: only the sun casts shadows for now",
-                );
-            }
             seen.push(*light);
         }
         let (tiles, words) = light_tiles(view, &seen);
         uniform.lights = [words, seen.len() as u32, 0, 0];
         out.tiles = tiles;
+        let mut extra = vec![[0.0; 4]; seen.len()];
+        let mut maps = vec![];
+        let mut order: Vec<usize> = (0..seen.len())
+            .filter(|i| scene.environment.shadows && seen[*i].shadows)
+            .collect();
+        order.sort_by(|a, b| lamp_weight(view, &seen[*b]).total_cmp(&lamp_weight(view, &seen[*a])));
+        for index in order {
+            let (tan, faces) = lamp_faces(&seen[index]);
+            if maps.len() + faces.len() > LAMP_LAYERS {
+                self.warnings.insert(
+                    "Too many lamps with Shadows = true on screen: the weakest ones are drawn without shadows. One frame has room for 24 maps; a SpotLight uses 1, a PointLight or a SpotLight wider than 120 degrees uses 6",
+                );
+                continue;
+            }
+            let first = (maps.len() + 1) as f32;
+            extra[index] = [if faces.len() > 1 { -first } else { first }, tan, 0.0, 0.0];
+            for face in faces {
+                maps.push(lamp_view(&seen[index], tan, face)?);
+            }
+        }
+        for (index, light) in seen.iter().enumerate() {
+            // A cone of 180 degrees or more has no visible edge.
+            if light.beam > 0.0 && light.cone > 0.01 {
+                extra[index][2] = light.beam.min(1.0);
+                out.beams.push((index as u32, lamp_rect(view, light, size)));
+            }
+        }
         out.lights = seen
             .iter()
-            .map(|l| GpuLight {
+            .zip(extra)
+            .map(|(l, extra)| GpuLight {
                 position: l.position.extend(l.range).into(),
                 color: l.color.extend(l.cone.max(-1.0)).into(),
                 direction: l.direction.normalize_or(Vec3::NEG_Y).extend(0.0).into(),
+                extra,
             })
             .collect();
-        Ok(())
+        Ok(maps)
     }
 
     fn cascades(
@@ -607,11 +680,17 @@ fn uniform(scene: &FrameScene, view: &View, sun: Vec3, size: (u32, u32)) -> Fram
         sky_horizon: env.sky_horizon.extend(0.0).into(),
         fog: env.fog_color.extend(env.fog_density.max(0.0)).into(),
         lights: [0; 4],
+        effects: [
+            env.ambient_occlusion.clamp(0.0, 1.0),
+            env.reflections.clamp(0.0, 1.0),
+            0.0,
+            0.0,
+        ],
     }
 }
 
-fn batch_key(i: &Item) -> (bool, Cull, u32, u32) {
-    (i.pattern, i.cull, i.material.id, i.mesh.id)
+fn batch_key(i: &Item) -> (bool, bool, Cull, u32, u32) {
+    (i.glossy, i.pattern, i.cull, i.material.id, i.mesh.id)
 }
 
 /// Merge consecutive items with the same key into one instanced draw.
@@ -640,6 +719,7 @@ fn group<'a, K: PartialEq>(
             cull: item.cull,
             cutout: item.cutout,
             pattern: item.pattern,
+            glossy: item.glossy,
             range: at..at + 1,
         });
     }

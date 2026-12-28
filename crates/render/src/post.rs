@@ -139,6 +139,26 @@ impl PostStack {
         pass.draw(0..3, 0..1);
     }
 
+    /// Fill a chain of ever smaller copies of `source`.
+    pub fn shrink(
+        &mut self,
+        gpu: &Gpu,
+        encoder: &mut wgpu::CommandEncoder,
+        source: &wgpu::TextureView,
+        levels: &[wgpu::TextureView],
+    ) {
+        self.pipeline(gpu, "fs_down");
+        let mut source = source;
+        for target in levels {
+            let bind = self.bind(gpu, &[source]);
+            let mut pass = color_pass(encoder, target, wgpu::LoadOp::Load);
+            pass.set_pipeline(&self.pipelines["fs_down"]);
+            pass.set_bind_group(0, &bind, &[0]);
+            pass.draw(0..3, 0..1);
+            source = target;
+        }
+    }
+
     /// Write the final result (sRGB in rgba8unorm) to `target`.
     pub fn run(
         &mut self,

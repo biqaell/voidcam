@@ -1,9 +1,14 @@
 //! Pure math: camera, frustum, shadow cascades, and light tiles. Does not touch the GPU.
-use voidcam_core::glam::{Mat3, Mat4, Vec2, Vec3, Vec4};
+use voidcam_core::glam::{Mat3, Mat4, Quat, Vec2, Vec3, Vec4};
 use voidcam_core::{Camera, Error, Light, Result};
 
 pub const SHADOW_SIZE: u32 = 2048;
 pub const TILES: (u32, u32) = (32, 18);
+/// Width of one lamp shadow map, and how many a frame may use: a spotlight takes one, a point light
+/// six.
+pub const LAMP_SIZE: u32 = 1024;
+pub const LAMP_LAYERS: usize = 24;
+pub const LAMP_NEAR: f32 = 0.05;
 /// The farthest sun shadow distance in studs.
 pub const SHADOW_FAR: f32 = 250.0;
 
@@ -213,6 +218,59 @@ impl Cascade {
     }
 }
 
+/// Tangent of half the view of a lamp shadow map and the directions it faces. A border of a few
+/// texels leaves room for PCF. Cones too wide for one flat map use six like a point light.
+pub fn lamp_faces(light: &Light) -> (f32, Vec<Vec3>) {
+    let border = LAMP_SIZE as f32 / (LAMP_SIZE as f32 - 8.0);
+    if light.cone >= 0.5 {
+        let tan = (1.0 - light.cone * light.cone).max(0.0).sqrt() / light.cone;
+        let direction = light.direction.normalize_or(Vec3::NEG_Y);
+        return (tan.max(0.02) * border, vec![direction]);
+    }
+    let sides = [Vec3::X, Vec3::Y, Vec3::Z]
+        .into_iter()
+        .flat_map(|a| [a, -a]);
+    (border, sides.collect())
+}
+
+pub fn lamp_view(light: &Light, tan: f32, forward: Vec3) -> Result<View> {
+    let side = if forward.y.abs() > 0.99 {
+        Vec3::X
+    } else {
+        Vec3::Y
+    };
+    let right = forward.cross(side).normalize();
+    let axes = Mat3::from_cols(right, right.cross(forward), -forward);
+    let camera = Camera {
+        position: light.position,
+        rotation: Quat::from_mat3(&axes),
+        fov: 2.0 * tan.atan(),
+        near: LAMP_NEAR,
+        far: light.range,
+    };
+    View::new(&camera, 1.0)
+}
+
+/// How much a lamp matters for the image: strong, far-reaching, and near the camera first.
+pub fn lamp_weight(view: &View, light: &Light) -> f32 {
+    let away = (light.position.distance(view.position) - light.range).max(0.0);
+    light.color.element_sum() * light.range / (1.0 + away)
+}
+
+/// The screen rectangle (left, top, width, height) that covers a lamp's range.
+pub fn lamp_rect(view: &View, light: &Light, size: (u32, u32)) -> [u32; 4] {
+    let to = light.position - view.position;
+    let depth = to.dot(view.forward);
+    let span = |side: f32, tan: f32, pixels: u32| {
+        let (a, b) = slopes(side, depth, light.range, tan, 64);
+        let start = a * pixels / 64;
+        (start, ((b + 1) * pixels).div_ceil(64).min(pixels) - start)
+    };
+    let (x, w) = span(to.dot(view.right), view.tan.x, size.0);
+    let (y, h) = span(-to.dot(view.up), view.tan.y, size.1);
+    [x, y, w, h]
+}
+
 /// Light bits per screen tile; each tile uses `words` words. The lights must already have passed
 /// the frustum.
 pub fn light_tiles(view: &View, lights: &[Light]) -> (Vec<u32>, u32) {
@@ -254,7 +312,6 @@ fn slopes(side: f32, depth: f32, radius: f32, tan: f32, count: u32) -> (u32, u32
 #[cfg(test)]
 mod tests {
     use super::*;
-    use voidcam_core::glam::Quat;
 
     fn view(rotation: Quat) -> View {
         let camera = Camera {
@@ -366,6 +423,7 @@ mod tests {
             range,
             cone: -1.0,
             shadows: false,
+            beam: 0.0,
         };
         let mut lights = vec![light(Vec3::new(500.0, 0.0, 400.0), 1.0); 40];
         lights[0] = light(Vec3::new(4.0, 2.0, 20.0), 5.0);

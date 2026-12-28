@@ -46,7 +46,7 @@ fn along(pixel: vec2i, step: vec2i, here: vec3f) -> vec3f {
         let rise = dot(to, n) * inverseSqrt(max(d2, 1e-8));
         sum += max(rise - 0.12, 0.0) * saturate(1.0 - d2 / (RADIUS * RADIUS));
     }
-    let open = saturate(1.0 - 2.4 * sum / f32(COUNT));
+    let open = saturate(1.0 - 4.5 * sum / f32(COUNT));
     return vec4f(open, depth, 0.0, 1.0);
 }
 

@@ -76,7 +76,9 @@ mod tests {
             occlusion: true,
             reflections: true,
         });
-        assert_eq!(everything.matches(" = true;").count(), 3);
+        for name in ["LAMP_SHADOWS", "OCCLUSION", "REFLECTIONS"] {
+            assert!(everything.contains(&format!("const {name} = true;")));
+        }
         for (name, source) in [
             ("mesh", MESH.to_string()),
             ("mesh with everything", everything),

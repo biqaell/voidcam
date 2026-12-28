@@ -278,10 +278,15 @@ mod tests {
         dom.set(l, "FogEnd", Value::Number(300.0));
         let mut warn = Warnings::default();
         let e = environment(&dom, &mut warn);
+        assert_eq!((e.ambient_occlusion, e.reflections), (0.0, 0.0));
         assert!(e.stars > 0.9 && e.sun_direction.y > 0.0 && e.sun_color.length() < 1.0);
         assert!((e.fog_density - 0.01).abs() < 1e-6);
         dom.set(l, "ClockTime", Value::Number(12.0));
+        let attributes = &mut dom.get_mut(l).unwrap().attributes;
+        attributes.insert("AmbientOcclusion".into(), Value::Number(0.6));
+        attributes.insert("Reflections".into(), Value::Number(7.0));
         let noon = environment(&dom, &mut warn);
+        assert_eq!((noon.ambient_occlusion, noon.reflections), (0.6, 1.0));
         assert!(noon.stars == 0.0 && noon.sun_color.length() > 2.0);
         for _ in 0..2 {
             let c = dom.create("ColorCorrectionEffect");

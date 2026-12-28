@@ -1,7 +1,7 @@
 //! A headless GPU device and small wrappers around it.
-use panggung_core::{Error, Result};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+use voidcam_core::{Error, Result};
 
 pub struct Gpu {
     pub device: wgpu::Device,
@@ -42,7 +42,7 @@ impl Gpu {
         let info = adapter.get_info();
         let (device, queue) = adapter
             .request_device(&wgpu::DeviceDescriptor {
-                label: Some("panggung"),
+                label: Some("voidcam"),
                 required_limits: wgpu::Limits::downlevel_defaults()
                     .using_resolution(adapter.limits()),
                 memory_hints: wgpu::MemoryHints::MemoryUsage,

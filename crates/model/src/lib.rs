@@ -149,7 +149,7 @@
 macro_rules! names {
     ($ty:ident, $label:literal, $($name:ident),+) => {
         impl $ty {
-            pub fn from_name(name: &str) -> panggung_core::Result<Self> {
+            pub fn from_name(name: &str) -> voidcam_core::Result<Self> {
                 match name {
                     $(stringify!($name) => Ok(Self::$name),)+
                     _ => Err(crate::unknown($label, name, &[$(stringify!($name)),+])),
@@ -188,7 +188,7 @@ pub use mesh::{EditMesh, FaceInfo, MAX_POINTS};
 pub use primitive::{shape, shape_names};
 pub use select::Query;
 
-use panggung_core::Error;
+use voidcam_core::Error;
 
 pub(crate) fn unknown(label: &str, name: &str, all: &[&str]) -> Error {
     Error::new(format!(

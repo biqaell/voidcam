@@ -1,12 +1,12 @@
 # Architecture
 
-`panggung` plays Roblox-style scenes without a window and records them to MP4. Its users are AI agents.
+`voidcam` is a headless 3D camera: it plays Roblox-style scenes and records them to MP4. Its users are AI agents.
 The goal: as easy as Roblox Studio, as complete as Blender, lightweight, with results on par with professional work.
 
 ## Binding decisions
 - Empty like a freshly installed Blender: **no style presets, sample scenes, or bundled assets**.
 - Automatic rigging is not done yet. Bones from a GLB, Motor6D, and Bones made by scripts are supported.
-- Opens no window, needs no Roblox Studio, does not contact the internet while running.
+- Headless: needs no screen and no Roblox Studio, does not contact the internet while running.
 - An unsupported feature must give a clear message, never be silently ignored.
 - License MIT OR Apache-2.0. Do not copy GPL code.
 - Scene time is virtual: `t = frame_number / fps`. No crate reads the system clock for scene content.
@@ -32,7 +32,7 @@ sound.
 | `script` | Luau and the Roblox-style API |
 | `render` | Headless wgpu |
 | `video` | Encoder and sound mixing through ffmpeg |
-| `cli` | The `panggung` command, MCP server, documentation for AI (`docs/`), scene checks |
+| `cli` | The `voidcam` command, MCP server, documentation for AI (`docs/`), scene checks |
 
 ```rust
 // core
@@ -144,7 +144,7 @@ pub mod synth;                                                            // sou
 ### Sound and files
 - `SoundCue.path` has already been limited to the project folder by `script`. Its times count from the start of the scene; `record --from` shifts them.
 - `Synth` only writes to `<project>/synth/` and overwrites its contents.
-- ffmpeg is looked up in `PANGGUNG_FFMPEG`, next to the exe, then in PATH. A GPU encoder that works is remembered in the user's cache folder (`panggung/encoder.txt`);
+- ffmpeg is looked up in `VOIDCAM_FFMPEG`, next to the exe, then in PATH. A GPU encoder that works is remembered in the user's cache folder (`voidcam/encoder.txt`);
   a CPU choice is valid for only one hour.
 - ffmpeg decodes sounds to PCM and `video/src/mix.rs` adds them up in blocks of 10 seconds. A tweened volume produces one cue per frame, so the
   cost must not depend on the number of cues.
@@ -156,7 +156,7 @@ The list for users is in `crates/cli/docs/limits.md` and must be kept up to date
 - `ScaleTo` every frame on an animated model stores one copy of the clip per scale.
 - `rbx_binary` can allocate up to 4 GB of memory for a deliberately corrupted `.rbxm`.
 - If the process is killed while recording, or a single frame takes longer than 5 seconds while the terminal window is closed,
-  `.panggung-<pid>-<n>.*` is left in the output folder.
+  `.voidcam-<pid>-<n>.*` is left in the output folder.
 - The order of Luau tables keyed by Instance depends on memory addresses (`hashpointer` in the VM), so it differs per process. It cannot be fixed
   without changing the VM; it is documented for users in `docs/language.md`.
 

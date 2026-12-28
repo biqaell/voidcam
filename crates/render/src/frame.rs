@@ -2,11 +2,11 @@
 use crate::assets::{Cache, Material, Mesh};
 use crate::gpu::Gpu;
 use crate::math::{Bounds, Cascade, View, light_tiles, shadow_splits};
-use panggung_core::glam::{Mat4, Vec3};
-use panggung_core::{AssetKey, Assets, Draw, Error, FrameScene, Light, Pattern, Result};
 use std::collections::{BTreeSet, HashMap};
 use std::ops::Range;
 use std::sync::Arc;
+use voidcam_core::glam::{Mat4, Vec3};
+use voidcam_core::{AssetKey, Assets, Draw, Error, FrameScene, Light, Pattern, Result};
 
 pub const UNLIT: u32 = 1;
 pub const NORMAL_MAP: u32 = 2;

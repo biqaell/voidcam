@@ -2,7 +2,7 @@
 
 use crate::types::{E, V3, wrong};
 use mlua::{FromLua, Lua, MetaMethod, UserData, UserDataFields, UserDataMethods, Variadic};
-use panggung_core::glam::{Affine3A, EulerRot, Mat3, Quat, Vec3};
+use voidcam_core::glam::{Affine3A, EulerRot, Mat3, Quat, Vec3};
 
 #[derive(Clone, Copy, PartialEq)]
 pub struct CF(pub Affine3A);

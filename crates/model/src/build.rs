@@ -4,9 +4,9 @@ use crate::mesh::{
     Corner, EditMesh, Face, Point, Side, Union, bounds, cluster, degrees_between, newell,
 };
 use crate::tri;
-use panggung_core::glam::{Vec2, Vec3, Vec4};
-use panggung_core::{MeshData, Vertex};
 use std::collections::HashMap;
+use voidcam_core::glam::{Vec2, Vec3, Vec4};
+use voidcam_core::{MeshData, Vertex};
 
 impl EditMesh {
     /// Coincident points are merged. An edge whose normals are split at both ends becomes a sharp

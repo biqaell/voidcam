@@ -1,13 +1,13 @@
 //! Plays one scene: script, simulation, and GUI advance together. Does not touch the GPU.
 
-use panggung_core::{Assets, Dom, Error, FrameScene, Result};
-use panggung_gui::Gui;
-use panggung_script::{Options, Runtime, Shared};
-use panggung_sim::Simulator;
 use std::cell::RefCell;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use voidcam_core::{Assets, Dom, Error, FrameScene, Result};
+use voidcam_gui::Gui;
+use voidcam_script::{Options, Runtime, Shared};
+use voidcam_sim::Simulator;
 
 /// The part of a frame during which the "shutter" is open for motion blur; 0.5 = a 180 degree
 /// shutter, as in film.
@@ -98,7 +98,7 @@ impl Player {
         let source = match extension.as_str() {
             "luau" | "lua" => Some(read_source(&path)?),
             "rbxlx" | "rbxl" => {
-                let loaded = panggung_io::load(&path, &mut shared.dom, &mut shared.assets)?;
+                let loaded = voidcam_io::load(&path, &mut shared.dom, &mut shared.assets)?;
                 loaded.warnings.into_iter().for_each(|w| log.warn(w));
                 let workspace = shared.dom.service("Workspace");
                 for root in loaded.roots {
@@ -224,8 +224,8 @@ pub fn sample_times(frame: u64, fps: u32, blur: u32) -> Vec<f64> {
 }
 
 pub fn add_shapes(assets: &mut Assets) {
-    for name in panggung_model::shape_names() {
-        if let Some(mesh) = panggung_model::shape(name) {
+    for name in voidcam_model::shape_names() {
+        if let Some(mesh) = voidcam_model::shape(name) {
             assets
                 .meshes
                 .insert(format!("shape:{name}").into(), mesh.into());
@@ -307,13 +307,13 @@ mod tests {
         dom.set(
             script,
             "Source",
-            panggung_core::Value::String(
+            voidcam_core::Value::String(
                 "Instance.new('Part', workspace) Stage.Duration = 0.1".into(),
             ),
         );
         dom.set_parent(script, Some(workspace)).unwrap();
         let path = temp.0.join("tempat.rbxlx");
-        panggung_io::save(&path, &dom, &[dom.root()]).unwrap();
+        voidcam_io::save(&path, &dom, &[dom.root()]).unwrap();
         let mut p = Player::open(&path, Settings::default()).unwrap();
         assert!(p.log.errors.is_empty() && p.advance(0.0));
         assert_eq!(p.scene().draws.len(), 1);

@@ -1,11 +1,11 @@
 [package]
-name = "panggung-render"
+name = "voidcam-render"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
 [dependencies]
-panggung-core.workspace = true
+voidcam-core.workspace = true
 wgpu = "31"
 bytemuck = { version = "1", features = ["derive"] }
 pollster = "1"

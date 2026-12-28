@@ -4,8 +4,8 @@ use crate::caster::Tree;
 use crate::mesh::{Corner, EditMesh, Face, Union, key, newell};
 use crate::select::trace;
 use crate::tri;
-use panggung_core::glam::Vec3;
 use std::collections::{BTreeMap, HashMap};
+use voidcam_core::glam::Vec3;
 
 impl EditMesh {
     /// Close T-junctions: a point lying in the middle of a neighbor's edge is inserted into that

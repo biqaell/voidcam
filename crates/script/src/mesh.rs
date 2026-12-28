@@ -1,4 +1,4 @@
-//! The `Mesh` global: the `panggung-model` modeling tools for Luau.
+//! The `Mesh` global: the `voidcam-model` modeling tools for Luau.
 //!
 //! Face, edge, and point selections can always be written in three ways: a list of indices from
 //! another method (starting at 0), a tag name, or conditions `{ Normal=, Angle=, Min=, Max=, Tag=,
@@ -11,13 +11,13 @@ use crate::{State, fail, meta, state};
 use mlua::{
     FromLua, Lua, MetaMethod, Table, UserData, UserDataFields, UserDataMethods, UserDataRef,
 };
-use panggung_core::glam::{Affine3A, Mat3, Vec2, Vec3};
-use panggung_core::{AssetKey, Id, Value};
-use panggung_model::{
+use std::sync::Arc;
+use voidcam_core::glam::{Affine3A, Mat3, Vec2, Vec3};
+use voidcam_core::{AssetKey, Id, Value};
+use voidcam_model::{
     Axis, Boolean, Brush, EditMesh, Falloff, Keep, Loft, Query, Sweep, bezier, catmull_rom,
     resample, shape, shape_names,
 };
-use std::sync::Arc;
 
 mod tools;
 
@@ -25,11 +25,11 @@ pub struct M(EditMesh);
 
 type Any = mlua::Value;
 
-fn ok<T>(r: panggung_core::Result<T>) -> mlua::Result<T> {
+fn ok<T>(r: voidcam_core::Result<T>) -> mlua::Result<T> {
     r.map_err(fail)
 }
 
-fn made(r: panggung_core::Result<EditMesh>) -> mlua::Result<M> {
+fn made(r: voidcam_core::Result<EditMesh>) -> mlua::Result<M> {
     ok(r).map(M)
 }
 
@@ -150,7 +150,7 @@ impl M {
 }
 
 /// A choice name (`Axis`, `Falloff`, ...); Enum.Axis is accepted too.
-fn named<T>(v: Any, default: &str, from: fn(&str) -> panggung_core::Result<T>) -> mlua::Result<T> {
+fn named<T>(v: Any, default: &str, from: fn(&str) -> voidcam_core::Result<T>) -> mlua::Result<T> {
     match &v {
         Any::Nil => ok(from(default)),
         Any::String(s) => ok(from(&s.to_string_lossy())),

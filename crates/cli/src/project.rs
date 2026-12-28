@@ -1,10 +1,10 @@
 //! Project folder: creates new ones, and keeps paths from MCP inside it.
 
-use panggung_core::{Error, Result};
 use std::path::{Component, Path, PathBuf};
+use voidcam_core::{Error, Result};
 
 const EMPTY: &str = "\
--- Empty scene. API reference: panggung docs
+-- Empty scene. API reference: voidcam docs
 Stage.Duration = 5
 
 local camera = workspace.CurrentCamera

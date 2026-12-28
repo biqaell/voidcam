@@ -1,10 +1,10 @@
 //! Reduces the number of triangles with quadric error (Garland-Heckbert).
 
 use crate::mesh::{Corner, EditMesh, newell, number};
-use panggung_core::Result;
-use panggung_core::glam::{DMat3, DVec3, Vec3};
 use std::cmp::Ordering;
 use std::collections::BinaryHeap;
+use voidcam_core::Result;
+use voidcam_core::glam::{DMat3, DVec3, Vec3};
 
 /// The sum of squared distances to a set of planes: p'Ap + 2b'p + c.
 #[derive(Clone, Copy, Default)]

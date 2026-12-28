@@ -1,10 +1,10 @@
 mod glb;
 mod roblox;
 
-use panggung_core::glam::{Affine3A, Vec3};
-use panggung_core::{Dom, Id};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
+use voidcam_core::glam::{Affine3A, Vec3};
+use voidcam_core::{Dom, Id};
 
 /// A temporary folder that is removed when done.
 struct Temp(PathBuf);
@@ -13,7 +13,7 @@ impl Temp {
     fn new() -> Self {
         static NEXT: AtomicU32 = AtomicU32::new(0);
         let n = NEXT.fetch_add(1, Ordering::Relaxed);
-        let path = std::env::temp_dir().join(format!("panggung io {} {n}", std::process::id()));
+        let path = std::env::temp_dir().join(format!("voidcam io {} {n}", std::process::id()));
         std::fs::create_dir_all(&path).unwrap();
         Self(path)
     }

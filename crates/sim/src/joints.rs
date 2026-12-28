@@ -4,9 +4,9 @@
 use crate::space::{
     Places, Scan, Warnings, is_part, local, part_place, rigid, shape, shape_size, size,
 };
-use panggung_core::glam::{Affine3A, Vec3};
-use panggung_core::{Dom, Id};
 use std::collections::{HashMap, HashSet, VecDeque};
+use voidcam_core::glam::{Affine3A, Vec3};
+use voidcam_core::{Dom, Id};
 
 /// The ends of a joint: `b = a * pre * Transform * post^-1`.
 #[derive(Clone, Copy)]

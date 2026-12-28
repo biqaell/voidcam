@@ -1,10 +1,10 @@
 //! Meshes and textures on the GPU. Uploaded once per key, dropped after not being used for a while.
 use crate::gpu::{FLOAT_TEXTURE, Gpu, SAMPLER, Texture};
 use crate::shaders;
-use panggung_core::glam::Vec3;
-use panggung_core::{AssetKey, Assets, Error, ImageData, MeshData, Result};
 use std::collections::HashMap;
 use std::sync::Arc;
+use voidcam_core::glam::Vec3;
+use voidcam_core::{AssetKey, Assets, Error, ImageData, MeshData, Result};
 
 /// Number of unused frames before an asset is dropped (10 seconds at 30 fps).
 const KEEP_FRAMES: u64 = 300;
@@ -445,8 +445,8 @@ fn pack_mesh(key: &str, data: &MeshData) -> Result<Packed> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use panggung_core::Vertex;
-    use panggung_core::glam::Vec4;
+    use voidcam_core::Vertex;
+    use voidcam_core::glam::Vec4;
 
     fn triangle() -> MeshData {
         let vertex = |x: f32| Vertex {

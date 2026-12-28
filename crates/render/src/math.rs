@@ -1,6 +1,6 @@
 //! Pure math: camera, frustum, shadow cascades, and light tiles. Does not touch the GPU.
-use panggung_core::glam::{Mat3, Mat4, Vec2, Vec3, Vec4};
-use panggung_core::{Camera, Error, Light, Result};
+use voidcam_core::glam::{Mat3, Mat4, Vec2, Vec3, Vec4};
+use voidcam_core::{Camera, Error, Light, Result};
 
 pub const SHADOW_SIZE: u32 = 2048;
 pub const TILES: (u32, u32) = (32, 18);
@@ -254,7 +254,7 @@ fn slopes(side: f32, depth: f32, radius: f32, tan: f32, count: u32) -> (u32, u32
 #[cfg(test)]
 mod tests {
     use super::*;
-    use panggung_core::glam::Quat;
+    use voidcam_core::glam::Quat;
 
     fn view(rotation: Quat) -> View {
         let camera = Camera {

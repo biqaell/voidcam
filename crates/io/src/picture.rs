@@ -1,7 +1,7 @@
 //! Reading images with a size limit.
 
-use panggung_core::{Error, ImageData, Result};
 use std::io::Cursor;
+use voidcam_core::{Error, ImageData, Result};
 
 /// The largest texture that all target GPUs still support.
 const MAX_SIDE: u32 = 16384;

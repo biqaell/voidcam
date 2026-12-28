@@ -1,16 +1,16 @@
-//! `panggung check`: run the whole scene without a GPU and report what can be computed.
+//! `voidcam check`: run the whole scene without a GPU and report what can be computed.
 
 mod space;
 
 use crate::record::{seconds, to_frame};
 use crate::scene::{Log, Player, Settings, UNKNOWN_LIMIT};
-use panggung_core::glam::{Affine3A, Quat, Vec3};
-use panggung_core::{Assets, Camera, Dom, Draw, FrameScene, Id, Result, Value};
 use serde_json::{Value as Json, json};
 use space::{Floor, View};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt::Write;
 use std::path::Path;
+use voidcam_core::glam::{Affine3A, Quat, Vec3};
+use voidcam_core::{Assets, Camera, Dom, Draw, FrameScene, Id, Result, Value};
 
 /// Expensive checks are done this many times per scene second.
 const LOOKS_PER_SECOND: u32 = 6;
@@ -661,7 +661,7 @@ impl Checked {
         list("Warnings:", self.log.warnings.clone());
         list("Script output:", self.log.output.clone());
         if self.ok() && self.problems.is_empty() && self.log.warnings.is_empty() {
-            out.push_str("\nNo problems found. Look at the result with panggung shot\n");
+            out.push_str("\nNo problems found. Look at the result with voidcam shot\n");
         }
         out
     }

@@ -5,8 +5,8 @@ use crate::Warnings;
 use crate::canvas::Rect;
 use crate::fonts::{Fonts, Request, enum_font, text_font};
 use crate::text::{self, Style, Truncate};
-use panggung_core::glam::{Affine2, BVec2, Vec2};
-use panggung_core::{Color3, Dom, Id, UDim, UDim2, Value};
+use voidcam_core::glam::{Affine2, BVec2, Vec2};
+use voidcam_core::{Color3, Dom, Id, UDim, UDim2, Value};
 
 pub struct Ctx<'a> {
     pub dom: &'a Dom,

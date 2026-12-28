@@ -2,9 +2,9 @@
 //! can be handed to the caller without copying.
 use crate::gpu::{FLOAT_TEXTURE, Gpu};
 use crate::{Pixels, shaders};
-use panggung_core::{Error, Result};
 use std::collections::VecDeque;
 use std::sync::mpsc;
+use voidcam_core::{Error, Result};
 
 /// Frames that may wait on the GPU before the oldest is taken.
 pub const DEPTH: usize = 2;

@@ -3,19 +3,19 @@ resolver = "3"
 members = ["crates/*"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 
 [workspace.dependencies]
-panggung-core = { path = "crates/core" }
-panggung-io = { path = "crates/io" }
-panggung-model = { path = "crates/model" }
-panggung-sim = { path = "crates/sim" }
-panggung-gui = { path = "crates/gui" }
-panggung-script = { path = "crates/script" }
-panggung-render = { path = "crates/render" }
-panggung-video = { path = "crates/video" }
+voidcam-core = { path = "crates/core" }
+voidcam-io = { path = "crates/io" }
+voidcam-model = { path = "crates/model" }
+voidcam-sim = { path = "crates/sim" }
+voidcam-gui = { path = "crates/gui" }
+voidcam-script = { path = "crates/script" }
+voidcam-render = { path = "crates/render" }
+voidcam-video = { path = "crates/video" }
 
 # Small development machine: optimize the libraries so that debug builds stay fast to run.
 [profile.dev]

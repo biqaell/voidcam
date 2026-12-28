@@ -1,9 +1,9 @@
 //! The mesh data structure, conversion from and to `MeshData`, and shared helpers.
 
 use crate::tri;
-use panggung_core::glam::{Vec2, Vec3, Vec4};
-use panggung_core::{Error, Result};
 use std::collections::{HashMap, HashSet};
+use voidcam_core::glam::{Vec2, Vec3, Vec4};
+use voidcam_core::{Error, Result};
 
 /// The limit on points and on faces of one mesh, so that a script does not exhaust memory.
 pub const MAX_POINTS: usize = 500_000;

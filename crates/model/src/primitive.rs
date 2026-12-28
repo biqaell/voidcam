@@ -5,9 +5,9 @@ use crate::mesh::{
     Corner, EditMesh, Face, MAX_POINTS, Point, cluster, count, number, positive, tidy,
 };
 use crate::{tri, uv};
-use panggung_core::glam::{Affine3A, DVec2, Vec2, Vec3};
-use panggung_core::{Error, MeshData, Result};
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
+use voidcam_core::glam::{Affine3A, DVec2, Vec2, Vec3};
+use voidcam_core::{Error, MeshData, Result};
 
 const NAMES: [&str; 9] = [
     "Block",
@@ -66,7 +66,7 @@ pub fn shape(name: &str) -> Option<MeshData> {
 }
 
 fn turn_to_x() -> Affine3A {
-    Affine3A::from_mat3(panggung_core::glam::Mat3::from_cols(
+    Affine3A::from_mat3(voidcam_core::glam::Mat3::from_cols(
         Vec3::NEG_Y,
         Vec3::X,
         Vec3::Z,

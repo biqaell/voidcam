@@ -1,13 +1,13 @@
 //! Knowledge about Roblox classes: properties, defaults, events, and suggestions for typos.
 
-use panggung_core::glam::{Affine3A, Mat3, Vec2, Vec3};
-use panggung_core::{Color3, ColorKey, EnumItem, Error, NumberKey, Result, UDim, UDim2, Value};
 use rbx_reflection::{
     ClassDescriptor, ClassTag, DataType, PropertyDescriptor, PropertyKind, PropertySerialization,
     ReflectionDatabase, Scriptability,
 };
 use rbx_types::{Variant, VariantType};
 use std::sync::OnceLock;
+use voidcam_core::glam::{Affine3A, Mat3, Vec2, Vec3};
+use voidcam_core::{Color3, ColorKey, EnumItem, Error, NumberKey, Result, UDim, UDim2, Value};
 
 pub fn db() -> &'static ReflectionDatabase<'static> {
     static DB: OnceLock<&'static ReflectionDatabase<'static>> = OnceLock::new();

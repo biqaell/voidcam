@@ -4,10 +4,10 @@
 
 use crate::canvas::{Pixels, image};
 use crate::fonts::{Face, Fonts};
-use panggung_core::glam::Vec2;
-use panggung_core::{AssetKey, Assets, UiQuad};
 use std::collections::HashMap;
 use std::sync::Arc;
+use voidcam_core::glam::Vec2;
+use voidcam_core::{AssetKey, Assets, UiQuad};
 
 const PAGE: u32 = 512;
 /// The largest em size that is rasterized; above it glyphs are scaled up.
@@ -101,7 +101,7 @@ impl Atlas {
             position: pen + g.offset * scale,
             size: g.size * scale,
             rotation: 0.0,
-            color: panggung_core::glam::Vec4::ONE,
+            color: voidcam_core::glam::Vec4::ONE,
             corner_radius: 0.0,
             texture: Some(g.page),
             uv: at.extend(size.x).extend(size.y),

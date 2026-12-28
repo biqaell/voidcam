@@ -2,9 +2,9 @@
 
 use super::shape::{Shape, Touch, collide};
 use crate::space::rigid;
-use panggung_core::Id;
-use panggung_core::glam::{Affine3A, Mat3, Quat, Vec3};
 use std::collections::HashMap;
+use voidcam_core::Id;
+use voidcam_core::glam::{Affine3A, Mat3, Quat, Vec3};
 
 /// A fixed step, independent of fps, so that previews and recordings show the same motion.
 pub const STEP: f64 = 1.0 / 240.0;

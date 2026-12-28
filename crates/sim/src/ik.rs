@@ -3,9 +3,9 @@
 use crate::anim::{Overrides, Pose};
 use crate::joints::{Tree, ends};
 use crate::space::{Warnings, at, is_part, rigid, turn};
-use panggung_core::glam::{Affine3A, Quat, Vec3};
-use panggung_core::{Dom, Id};
 use std::collections::HashMap;
+use voidcam_core::glam::{Affine3A, Quat, Vec3};
+use voidcam_core::{Dom, Id};
 
 /// One joint in the chain: world position = parent * rest * transform.
 struct Joint {

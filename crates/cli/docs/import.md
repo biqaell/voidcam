@@ -21,7 +21,7 @@ local walk = animator:LoadAnimation(robot.AnimationController.Walk)   -- the cli
 walk.Looped = true
 walk:Play()
 ```
-- See the names of nodes, bones, and clips with `panggung tree assets/robot.glb`.
+- See the names of nodes, bones, and clips with `voidcam tree assets/robot.glb`.
 - Supported: PBR materials, png/jpg textures, normal maps, emissive, alpha, unlit, vertex colors, skins, clips.
 - Not available yet (with a warning or error): morph targets, cameras and lights from the file, Draco/meshopt compression, KTX2
   textures, occlusion maps, more than 4 bones per vertex. Export from Blender without compression.
@@ -31,7 +31,7 @@ walk:Play()
 - Active Scripts and LocalScripts inside a model start when the model enters `workspace`, as in Roblox. Those in
   `ReplicatedStorage` or `ServerStorage` wait until they are copied out. Remove game scripts you do not need.
 - Meshes, textures, and animations with `rbxassetid://` are not included; their parts become boxes with a warning.
-- `panggung convert model.glb model.rbxmx` changes the format (experimental). The result points to the original GLB rather than
+- `voidcam convert model.glb model.rbxmx` changes the format (experimental). The result points to the original GLB rather than
   copying it: keep the GLB in the same folder. Meshes and clips made by scripts are not saved. Results from a GLB do not show
   their meshes in Roblox Studio yet.
 

@@ -4,7 +4,7 @@ use crate::instance::{I, Member};
 use crate::types::{guess, to_lua, type_name, wrong};
 use crate::{State, fail, meta, sched, state, virtuals};
 use mlua::{IntoLuaMulti, Lua, MultiValue, Table};
-use panggung_core::{Dom, Id, Value};
+use voidcam_core::{Dom, Id, Value};
 
 fn walk(st: &State, id: Id, recursive: bool, test: impl Fn(&Dom, Id) -> bool) -> Option<I> {
     let dom = &st.shared.borrow().dom;
@@ -16,7 +16,7 @@ fn walk(st: &State, id: Id, recursive: bool, test: impl Fn(&Dom, Id) -> bool) ->
     list.into_iter().find(|c| test(dom, *c)).map(I)
 }
 
-fn ancestor(st: &State, id: Id, test: impl Fn(&panggung_core::Instance) -> bool) -> Option<I> {
+fn ancestor(st: &State, id: Id, test: impl Fn(&voidcam_core::Instance) -> bool) -> Option<I> {
     let dom = &st.shared.borrow().dom;
     let mut at = dom.try_get(id)?.parent;
     while let Some(p) = at {

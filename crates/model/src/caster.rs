@@ -2,7 +2,7 @@
 
 use crate::mesh::EditMesh;
 use crate::tri;
-use panggung_core::glam::DVec3;
+use voidcam_core::glam::DVec3;
 
 struct Node {
     lo: DVec3,

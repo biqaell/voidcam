@@ -1,10 +1,10 @@
 //! Picks an H.264 encoder that really works on this computer, and its settings.
 use crate::Quality;
 use crate::ffmpeg::{CANCELLED, Cancelled, Ffmpeg, Process, Temp, args};
-use panggung_core::{Error, Result};
 use std::ffi::OsString;
 use std::path::PathBuf;
 use std::time::Duration;
+use voidcam_core::{Error, Result};
 
 /// The order of attempts: GPU first so the CPU stays free, libx264 as the fallback.
 const ENCODERS: [&str; 7] = [
@@ -32,7 +32,7 @@ pub struct Format {
 }
 
 impl Format {
-    /// Tightly packed NV12 without row padding, the same as the output of `panggung-render`.
+    /// Tightly packed NV12 without row padding, the same as the output of `voidcam-render`.
     pub fn frame_bytes(&self) -> usize {
         self.size.0 as usize * self.size.1 as usize * 3 / 2
     }
@@ -285,7 +285,7 @@ fn cache_file(var: impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
     } else {
         folder("XDG_CACHE_HOME").or_else(|| home(".cache"))
     }?;
-    Some(base.join("panggung").join("encoder.txt"))
+    Some(base.join("voidcam").join("encoder.txt"))
 }
 
 #[cfg(test)]
@@ -417,7 +417,7 @@ mod tests {
     fn cache_folder() {
         let root = std::env::temp_dir();
         let path = cache_file(|_| Some(root.clone().into())).unwrap();
-        assert!(path.starts_with(&root) && path.ends_with("panggung/encoder.txt"));
+        assert!(path.starts_with(&root) && path.ends_with("voidcam/encoder.txt"));
         assert_eq!(cache_file(|_| None), None);
         assert_eq!(cache_file(|_| Some("relative".into())), None);
     }

@@ -1,7 +1,7 @@
 //! Small argument parser: `--name value`, `--name=value`, switches, and positional arguments.
 
-use panggung_core::{Error, Result};
 use std::path::PathBuf;
+use voidcam_core::{Error, Result};
 
 /// (long name, takes a value). `-o` is short for `--out`.
 pub type Flags = &'static [(&'static str, bool)];

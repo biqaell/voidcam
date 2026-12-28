@@ -1,7 +1,7 @@
 //! Splits polygons (may be concave, may have holes) into triangles.
 
 use crate::mesh::newell;
-use panggung_core::glam::{DVec2, Vec3};
+use voidcam_core::glam::{DVec2, Vec3};
 
 pub(crate) fn cross(a: DVec2, b: DVec2, c: DVec2) -> f64 {
     (b - a).perp_dot(c - a)

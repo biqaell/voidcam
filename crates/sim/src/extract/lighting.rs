@@ -1,8 +1,8 @@
 //! Lighting, Atmosphere, Sky, post-processing effects, and the camera.
 
 use crate::space::{Warnings, at, turn, workspace};
-use panggung_core::glam::{Vec3, Vec4};
-use panggung_core::{Camera, Color3, Dom, Environment, Id, Post, Value};
+use voidcam_core::glam::{Vec3, Vec4};
+use voidcam_core::{Camera, Color3, Dom, Environment, Id, Post, Value};
 
 fn step(a: f32, b: f32, x: f32) -> f32 {
     let t = ((x - a) / (b - a)).clamp(0.0, 1.0);

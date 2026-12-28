@@ -1,7 +1,7 @@
 //! Spatial math for `check`: camera view, mesh point positions, and inside-object tests.
 
-use panggung_core::glam::{Affine3A, Mat4, Vec3};
-use panggung_core::{Assets, Camera, Draw, MeshData};
+use voidcam_core::glam::{Affine3A, Mat4, Vec3};
+use voidcam_core::{Assets, Camera, Draw, MeshData};
 
 /// Points examined per mesh; large meshes are sampled so `check` stays fast.
 const MAX_POINTS: usize = 4000;
@@ -152,8 +152,8 @@ impl Floor {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use panggung_core::Material;
-    use panggung_core::glam::{Quat, Vec4};
+    use voidcam_core::Material;
+    use voidcam_core::glam::{Quat, Vec4};
 
     fn draw(transform: Mat4) -> Draw {
         Draw {
@@ -171,7 +171,7 @@ mod tests {
     #[test]
     fn solid_contains_but_room_does_not() {
         let big = draw(Mat4::from_scale(Vec3::splat(10.0)));
-        let block = panggung_model::shape("Block").unwrap();
+        let block = voidcam_model::shape("Block").unwrap();
         assert!(contains(&big, &block, Vec3::new(1.0, 2.0, -3.0)));
         assert!(!contains(&big, &block, Vec3::new(6.0, 0.0, 0.0)));
         // A room: a box whose faces point inward.
@@ -182,7 +182,7 @@ mod tests {
             .iter_mut()
             .for_each(|t| t.swap(0, 1));
         assert!(!contains(&big, &room, Vec3::ZERO));
-        let ball = panggung_model::shape("Ball").unwrap();
+        let ball = voidcam_model::shape("Ball").unwrap();
         assert!(!contains(&big, &ball, Vec3::splat(4.5)));
         assert!(contains(&big, &ball, Vec3::splat(2.0)));
     }

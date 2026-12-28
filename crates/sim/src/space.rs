@@ -1,8 +1,8 @@
 //! Small readers on top of `Dom`: class kinds, world positions, and walking Workspace.
 
-use panggung_core::glam::{Affine3A, Mat3, Quat, Vec3};
-use panggung_core::{Dom, Id, Value};
 use std::collections::{HashMap, HashSet};
+use voidcam_core::glam::{Affine3A, Mat3, Quat, Vec3};
+use voidcam_core::{Dom, Id, Value};
 
 pub type Places = HashMap<Id, Affine3A>;
 

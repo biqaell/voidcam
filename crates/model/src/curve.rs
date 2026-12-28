@@ -1,8 +1,8 @@
 //! Curves, and surfaces built from a row of sections: lathe, sweep, loft.
 
 use crate::mesh::{Corner, EditMesh, Face, Point, count, finite, number, room, tidy};
-use panggung_core::glam::{Quat, Vec2, Vec3};
-use panggung_core::{Error, Result};
+use voidcam_core::glam::{Quat, Vec2, Vec3};
+use voidcam_core::{Error, Result};
 
 #[derive(Debug, Clone)]
 pub struct Sweep {

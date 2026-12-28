@@ -5,10 +5,10 @@ use crate::instance::I;
 use crate::meta::{self, Kind};
 use crate::state;
 use mlua::{FromLua, IntoLua, Lua, MetaMethod, Table, UserData, UserDataFields, UserDataMethods};
-use panggung_core::glam::{Vec2, Vec3};
-use panggung_core::{Color3, ColorKey, EnumItem, NumberKey, UDim, UDim2, Value};
 use rbx_types::BrickColor;
 use std::cell::Cell;
+use voidcam_core::glam::{Vec2, Vec3};
+use voidcam_core::{Color3, ColorKey, EnumItem, NumberKey, UDim, UDim2, Value};
 
 mod members;
 
@@ -321,7 +321,7 @@ pub fn from_lua_as(v: &mlua::Value, kind: Kind, lua: &Lua) -> mlua::Result<Value
 
 /// Like Roblox: an EnumItem, its name, or its number are all accepted.
 pub fn enum_from(v: &mlua::Value, ty: &str) -> mlua::Result<EnumItem> {
-    let bad = |e: panggung_core::Error| mlua::Error::runtime(e);
+    let bad = |e: voidcam_core::Error| mlua::Error::runtime(e);
     match v {
         mlua::Value::UserData(u) if u.is::<E>() => {
             let e = u.borrow::<E>()?;

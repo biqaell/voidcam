@@ -1,4 +1,4 @@
-//! A windowless wgpu renderer: `FrameScene` in, NV12 or RGBA bytes out.
+//! A headless wgpu renderer: `FrameScene` in, NV12 or RGBA bytes out.
 //!
 //! One video frame = `samples.motion_blur` times [`Renderer::draw`], then one [`Renderer::finish`].
 //! Textures, meshes, and pipelines are created on first use and reused in later frames.
@@ -16,12 +16,12 @@ use assets::Cache;
 use frame::{Batch, Blended, Builder, FrameUniform, Prepared};
 use gpu::{Gpu, Stream, Texture};
 use math::SHADOW_SIZE;
-use panggung_core::{Assets, Camera, Error, FrameScene, Post, Result};
 use pipelines::{DEPTH, HDR, Kind, LDR, Pipelines};
 use post::{Input, PostStack};
 use readback::Readback;
 use std::collections::BTreeSet;
 use std::sync::Arc;
+use voidcam_core::{Assets, Camera, Error, FrameScene, Post, Result};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Samples {

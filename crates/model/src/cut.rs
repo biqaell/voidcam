@@ -7,9 +7,9 @@ use crate::mesh::{
 };
 use crate::tri;
 use crate::uv::{box_uv, shells};
-use panggung_core::glam::{Affine3A, Quat, Vec2, Vec3};
-use panggung_core::{Error, Result};
 use std::collections::{BTreeMap, HashMap, HashSet};
+use voidcam_core::glam::{Affine3A, Quat, Vec2, Vec3};
+use voidcam_core::{Error, Result};
 
 /// The part `slice` keeps; Above = the side the plane's normal points to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

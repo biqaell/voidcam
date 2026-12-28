@@ -2,9 +2,9 @@
 
 use crate::look::{Look, spread};
 use crate::space::{Warnings, at, face_normal, local, range, size, turn, workspace};
-use panggung_core::glam::{Affine3A, Quat, Vec2, Vec3, Vec4};
-use panggung_core::{Dom, Id, Value, sample_colors};
 use std::collections::HashMap;
+use voidcam_core::glam::{Affine3A, Quat, Vec2, Vec3, Vec4};
+use voidcam_core::{Dom, Id, Value, sample_colors};
 
 const LIMIT: usize = 20_000;
 

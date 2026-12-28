@@ -1032,103 +1032,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "panggung"
-version = "0.1.0"
-dependencies = [
- "base64",
- "ctrlc",
- "image",
- "panggung-core",
- "panggung-gui",
- "panggung-io",
- "panggung-model",
- "panggung-render",
- "panggung-script",
- "panggung-sim",
- "panggung-video",
- "serde_json",
-]
-
-[[package]]
-name = "panggung-core"
-version = "0.1.0"
-dependencies = [
- "glam",
-]
-
-[[package]]
-name = "panggung-gui"
-version = "0.1.0"
-dependencies = [
- "fontdue",
- "panggung-core",
-]
-
-[[package]]
-name = "panggung-io"
-version = "0.1.0"
-dependencies = [
- "base64",
- "gltf",
- "image",
- "panggung-core",
- "rbx_binary",
- "rbx_dom_weak",
- "rbx_reflection",
- "rbx_reflection_database",
- "rbx_types",
- "rbx_xml",
- "serde_json",
- "urlencoding",
-]
-
-[[package]]
-name = "panggung-model"
-version = "0.1.0"
-dependencies = [
- "panggung-core",
-]
-
-[[package]]
-name = "panggung-render"
-version = "0.1.0"
-dependencies = [
- "bytemuck",
- "naga",
- "panggung-core",
- "pollster",
- "wgpu",
-]
-
-[[package]]
-name = "panggung-script"
-version = "0.1.0"
-dependencies = [
- "mlua",
- "panggung-core",
- "panggung-io",
- "panggung-model",
- "panggung-video",
- "rbx_reflection",
- "rbx_reflection_database",
- "rbx_types",
-]
-
-[[package]]
-name = "panggung-sim"
-version = "0.1.0"
-dependencies = [
- "panggung-core",
-]
-
-[[package]]
-name = "panggung-video"
-version = "0.1.0"
-dependencies = [
- "panggung-core",
-]
-
-[[package]]
 name = "parking_lot"
 version = "0.12.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1690,6 +1593,103 @@ name = "version_check"
 version = "0.9.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
+
+[[package]]
+name = "voidcam"
+version = "0.1.1"
+dependencies = [
+ "base64",
+ "ctrlc",
+ "image",
+ "serde_json",
+ "voidcam-core",
+ "voidcam-gui",
+ "voidcam-io",
+ "voidcam-model",
+ "voidcam-render",
+ "voidcam-script",
+ "voidcam-sim",
+ "voidcam-video",
+]
+
+[[package]]
+name = "voidcam-core"
+version = "0.1.1"
+dependencies = [
+ "glam",
+]
+
+[[package]]
+name = "voidcam-gui"
+version = "0.1.1"
+dependencies = [
+ "fontdue",
+ "voidcam-core",
+]
+
+[[package]]
+name = "voidcam-io"
+version = "0.1.1"
+dependencies = [
+ "base64",
+ "gltf",
+ "image",
+ "rbx_binary",
+ "rbx_dom_weak",
+ "rbx_reflection",
+ "rbx_reflection_database",
+ "rbx_types",
+ "rbx_xml",
+ "serde_json",
+ "urlencoding",
+ "voidcam-core",
+]
+
+[[package]]
+name = "voidcam-model"
+version = "0.1.1"
+dependencies = [
+ "voidcam-core",
+]
+
+[[package]]
+name = "voidcam-render"
+version = "0.1.1"
+dependencies = [
+ "bytemuck",
+ "naga",
+ "pollster",
+ "voidcam-core",
+ "wgpu",
+]
+
+[[package]]
+name = "voidcam-script"
+version = "0.1.1"
+dependencies = [
+ "mlua",
+ "rbx_reflection",
+ "rbx_reflection_database",
+ "rbx_types",
+ "voidcam-core",
+ "voidcam-io",
+ "voidcam-model",
+ "voidcam-video",
+]
+
+[[package]]
+name = "voidcam-sim"
+version = "0.1.1"
+dependencies = [
+ "voidcam-core",
+]
+
+[[package]]
+name = "voidcam-video"
+version = "0.1.1"
+dependencies = [
+ "voidcam-core",
+]
 
 [[package]]
 name = "wasm-bindgen"

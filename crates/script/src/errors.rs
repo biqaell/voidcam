@@ -1,7 +1,7 @@
 //! Turns Lua errors into one sentence that names the file and line of the user's script.
 
 /// The name of the prelude chunk; its lines are useless to users, so they are never shown.
-pub const PRELUDE: &str = "[panggung]";
+pub const PRELUDE: &str = "[voidcam]";
 
 pub fn describe(e: &mlua::Error) -> String {
     let (message, trace) = unpack(e);

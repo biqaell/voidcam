@@ -2,9 +2,9 @@
 //! everything else (gradients, strokes, CanvasGroup, slanted clips) is baked into images here. The
 //! formulas follow `ui.wgsl` in the render crate: blending happens in gamma space.
 
-use panggung_core::glam::{Vec2, Vec3};
-use panggung_core::{ColorKey, ImageData, NumberKey, UiQuad, sample_colors, sample_numbers};
 use std::f32::consts::{FRAC_PI_2, TAU};
+use voidcam_core::glam::{Vec2, Vec3};
+use voidcam_core::{ColorKey, ImageData, NumberKey, UiQuad, sample_colors, sample_numbers};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Rect {

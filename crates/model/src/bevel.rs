@@ -6,10 +6,10 @@
 
 use crate::extrude::{room_along, too_wide};
 use crate::mesh::{Corner, EditMesh, Face, Point, count, key, positive, room};
-use panggung_core::glam::{DMat3, DVec3, Vec3};
-use panggung_core::{Error, Result};
 use std::collections::{HashMap, HashSet};
 use std::f32::consts::FRAC_PI_2;
+use voidcam_core::glam::{DMat3, DVec3, Vec3};
+use voidcam_core::{Error, Result};
 
 /// The face corners around one point, counterclockwise when seen from outside.
 struct Fan {
@@ -434,7 +434,7 @@ impl EditMesh {
                 );
                 let d = (b - o) / from;
                 let angle = d.angle_between(pole);
-                let turn = panggung_core::glam::Quat::from_axis_angle(
+                let turn = voidcam_core::glam::Quat::from_axis_angle(
                     d.cross(pole).normalize_or(Vec3::Y),
                     angle * t,
                 );

@@ -5,8 +5,8 @@ use crate::types::V2;
 use crate::{EPOCH, State, errors, fail, state};
 use mlua::chunk::ChunkMode;
 use mlua::{Function, Lua, Table};
-use panggung_core::Id;
 use std::path::{Path, PathBuf};
+use voidcam_core::Id;
 
 const MAX_SOURCE: u64 = 8 << 20;
 
@@ -132,7 +132,7 @@ fn import(lua: &Lua, path: String) -> mlua::Result<I> {
         "glb" | "gltf" | "rbxm" | "rbxmx" => {}
         "rbxl" | "rbxlx" => {
             return Err(fail(format!(
-                "'{path}' is a place, not a model. Open it directly as a scene (panggung check {path}), or save the model from Studio as .rbxm"
+                "'{path}' is a place, not a model. Open it directly as a scene (voidcam check {path}), or save the model from Studio as .rbxm"
             )));
         }
         _ => {
@@ -143,7 +143,7 @@ fn import(lua: &Lua, path: String) -> mlua::Result<I> {
     }
     let loaded = {
         let shared = &mut *st.shared.borrow_mut();
-        panggung_io::load(&file, &mut shared.dom, &mut shared.assets).map_err(fail)?
+        voidcam_io::load(&file, &mut shared.dom, &mut shared.assets).map_err(fail)?
     };
     for w in loaded.warnings {
         st.warn_once(w);

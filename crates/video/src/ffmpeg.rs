@@ -1,5 +1,4 @@
-//! Finds ffmpeg, runs it without a window, and captures its error messages.
-use panggung_core::{Error, Result};
+//! Finds ffmpeg, runs it in the background, and captures its error messages.
 use std::ffi::{OsStr, OsString};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -8,6 +7,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
+use voidcam_core::{Error, Result};
 
 /// True when the user cancelled the work. Asked several times per second.
 pub type Cancelled = fn() -> bool;
@@ -15,7 +15,7 @@ pub const CANCELLED: &str = "Cancelled";
 /// A single frame never takes this long; ffmpeg or the encoder driver is stuck.
 const STUCK: Duration = Duration::from_secs(120);
 
-const INSTALL: &str = "Install ffmpeg 4.4 or newer: Windows 'winget install Gyan.FFmpeg', macOS 'brew install ffmpeg', Linux 'sudo apt install ffmpeg'. Then open a new terminal, or set the PANGGUNG_FFMPEG variable to the full path of the ffmpeg file";
+const INSTALL: &str = "Install ffmpeg 4.4 or newer: Windows 'winget install Gyan.FFmpeg', macOS 'brew install ffmpeg', Linux 'sudo apt install ffmpeg'. Then open a new terminal, or set the VOIDCAM_FFMPEG variable to the full path of the ffmpeg file";
 
 pub struct Ffmpeg {
     pub path: PathBuf,
@@ -30,7 +30,7 @@ impl Ffmpeg {
             .and_then(|exe| Some(exe.parent()?.to_owned()));
         let folders = std::env::var_os("PATH").unwrap_or_default();
         let path = search(
-            std::env::var_os("PANGGUNG_FFMPEG").filter(|v| !v.is_empty()),
+            std::env::var_os("VOIDCAM_FFMPEG").filter(|v| !v.is_empty()),
             beside.into_iter().chain(std::env::split_paths(&folders)),
         )?;
         let ffmpeg = Self {
@@ -55,7 +55,7 @@ impl Ffmpeg {
     pub fn command(&self, args: &[OsString]) -> Command {
         let mut command = Command::new(&self.path);
         command.args(args).stdin(Stdio::null());
-        // Ctrl+C in the terminal is only for panggung, which then stops ffmpeg cleanly.
+        // Ctrl+C in the terminal is only for voidcam, which then stops ffmpeg cleanly.
         #[cfg(unix)]
         std::os::unix::process::CommandExt::process_group(&mut command, 0);
         #[cfg(windows)]
@@ -93,7 +93,7 @@ fn search(chosen: Option<OsString>, folders: impl Iterator<Item = PathBuf>) -> R
             Ok(path)
         } else {
             Err(Error::new(format!(
-                "PANGGUNG_FFMPEG points to {}, but that file does not exist",
+                "VOIDCAM_FFMPEG points to {}, but that file does not exist",
                 path.display()
             )))
         };
@@ -286,7 +286,7 @@ impl Temp {
         static NEXT: AtomicU32 = AtomicU32::new(0);
         let number = NEXT.fetch_add(1, Ordering::Relaxed);
         let id = std::process::id();
-        Self(folder.join(format!(".panggung-{id}-{number}.{extension}")))
+        Self(folder.join(format!(".voidcam-{id}-{number}.{extension}")))
     }
 }
 
@@ -334,7 +334,7 @@ mod tests {
     #[test]
     fn search_order_and_messages() {
         let folder =
-            std::env::temp_dir().join(format!("panggung ffmpeg é's {}", std::process::id()));
+            std::env::temp_dir().join(format!("voidcam ffmpeg é's {}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let exe = folder.join(format!("ffmpeg{}", std::env::consts::EXE_SUFFIX));
         std::fs::write(&exe, "").unwrap();
@@ -346,7 +346,7 @@ mod tests {
         assert_eq!(chosen.unwrap(), exe);
         // A wrong choice by the user must be visible, not silently replaced.
         let wrong = search(Some(missing.into()), [folder.clone()].into_iter()).unwrap_err();
-        assert!(wrong.0.contains("PANGGUNG_FFMPEG"));
+        assert!(wrong.0.contains("VOIDCAM_FFMPEG"));
         let none = search(None, [PathBuf::from("relative")].into_iter()).unwrap_err();
         assert!(none.0.contains("winget"));
         std::fs::remove_dir_all(folder).unwrap();
@@ -379,7 +379,7 @@ mod tests {
     /// Run again by the test below as a stuck ffmpeg: alive, but not reading stdin.
     #[test]
     fn helper_hangs() {
-        if std::env::var_os("PANGGUNG_UJI_MACET").is_some() {
+        if std::env::var_os("VOIDCAM_UJI_MACET").is_some() {
             std::thread::sleep(Duration::from_secs(20));
         }
     }
@@ -393,7 +393,7 @@ mod tests {
             let mut command = Command::new(std::env::current_exe().unwrap());
             command
                 .args(["helper_hangs", "--test-threads=1"])
-                .env("PANGGUNG_UJI_MACET", "1");
+                .env("VOIDCAM_UJI_MACET", "1");
             Process::spawn(&mut command, || ASKED.load(Ordering::SeqCst)).unwrap()
         };
         let mut process = hang();

@@ -1,7 +1,7 @@
 THIRD-PARTY LICENSES
 
-The panggung program is built with the libraries below. Include this file, LICENSE-MIT, and LICENSE-APACHE whenever you
-redistribute panggung.exe. The list was made from Cargo.lock for Windows x86_64; Linux and macOS builds use some other libraries,
+The voidcam program is built with the libraries below. Include this file, LICENSE-MIT, and LICENSE-APACHE whenever you
+redistribute voidcam.exe. The list was made from Cargo.lock for Windows x86_64; Linux and macOS builds use some other libraries,
 which can be listed with `cargo metadata`. ffmpeg is not included: it is a separate program that is not distributed here.
 
 Mozilla Public License 2.0

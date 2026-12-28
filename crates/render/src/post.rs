@@ -2,9 +2,9 @@
 use crate::gpu::{FLOAT_TEXTURE, Gpu, SAMPLER, Texture};
 use crate::pipelines::{HDR, LDR};
 use crate::shaders;
-use panggung_core::Post;
 use std::collections::HashMap;
 use std::mem::size_of;
+use voidcam_core::Post;
 
 pub type Params = [[f32; 4]; 8];
 /// The distance between parameters in the buffer: a multiple of the default uniform alignment.
@@ -433,7 +433,7 @@ pub fn quad_pipeline(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use panggung_core::Color3;
+    use voidcam_core::Color3;
 
     #[test]
     fn blur_stays_within_kernel() {

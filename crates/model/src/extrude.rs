@@ -4,9 +4,9 @@ use crate::curve::{all_finite, frames};
 use crate::mesh::{
     Corner, EditMesh, Face, Union, count, direction, finite, key, number, positive, room,
 };
-use panggung_core::glam::{Mat3, Quat, Vec2, Vec3};
-use panggung_core::{Error, Result};
 use std::collections::{HashMap, HashSet};
+use voidcam_core::glam::{Mat3, Quat, Vec2, Vec3};
+use voidcam_core::{Error, Result};
 
 /// The outer side of a group of faces: directed edge `a -> b` belonging to corner `corner` of face
 /// `face`.
@@ -488,7 +488,7 @@ impl EditMesh {
             (d.dot(e) / ee.max(1e-20), 0.0)
         };
         let mut out = Corner::mix(to, [(&here, 1.0 - a - b), (&next, a), (&prev, b)]);
-        out.color = out.color.max(panggung_core::glam::Vec4::ZERO);
+        out.color = out.color.max(voidcam_core::glam::Vec4::ZERO);
         out
     }
 

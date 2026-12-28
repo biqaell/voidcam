@@ -5,10 +5,10 @@ use crate::curve::all_finite;
 use crate::mesh::{
     EditMesh, Union, bounds, degrees_between, direction, newell, number, pairs, positive, set_bones,
 };
-use panggung_core::glam::{Vec2, Vec3};
-use panggung_core::{Color3, Error, Result};
 use std::collections::HashSet;
 use std::f32::consts::TAU;
+use voidcam_core::glam::{Vec2, Vec3};
+use voidcam_core::{Color3, Error, Result};
 
 /// Projection onto the axis closest to `n`, upright when seen from outside.
 pub(crate) fn box_uv(n: Vec3, p: Vec3) -> Vec2 {

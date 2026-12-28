@@ -200,7 +200,7 @@ fn scaling_a_rig() {
     let moves = clip
         .tracks
         .iter()
-        .find(|t| t.channel == panggung_core::Channel::Translation)
+        .find(|t| t.channel == voidcam_core::Channel::Translation)
         .unwrap();
     assert_eq!(
         (moves.values[0].y, moves.values.last().unwrap().y),

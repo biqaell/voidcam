@@ -1,8 +1,8 @@
 //! The whole drawing path runs on the wgpu mock backend: every pipeline, bind group, and pass is
 //! validated by wgpu-core, but no pixels are computed and no GPU is used.
 use super::*;
-use panggung_core::glam::{Mat4, Quat, Vec2, Vec3, Vec4};
-use panggung_core::{
+use voidcam_core::glam::{Mat4, Quat, Vec2, Vec3, Vec4};
+use voidcam_core::{
     AssetKey, Draw, ImageData, Light, Material, MeshData, Pattern, Ribbon, Sprite, SpriteBatch,
     UiQuad, Vertex,
 };

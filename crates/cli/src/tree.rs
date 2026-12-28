@@ -1,10 +1,10 @@
 //! Shows the contents of Roblox files, GLB files, or scenes, and converts between formats.
 
 use crate::scene::{Player, Settings, extension};
-use panggung_core::{Assets, Dom, Error, Id, Result, Value};
 use serde_json::{Value as Json, json};
 use std::fmt::Write;
 use std::path::Path;
+use voidcam_core::{Assets, Dom, Error, Id, Result, Value};
 
 /// The contents of a file that has been loaded.
 struct Opened {
@@ -28,7 +28,7 @@ fn open(path: &Path) -> Result<Opened> {
         });
     }
     let mut dom = Dom::default();
-    let loaded = panggung_io::load(path, &mut dom, &mut Assets::default())?;
+    let loaded = voidcam_io::load(path, &mut dom, &mut Assets::default())?;
     let mut roots = loaded.roots;
     if !dom.get(dom.root()).children.is_empty() {
         roots.insert(0, dom.root());
@@ -155,8 +155,8 @@ fn show(dom: &Dom, value: &Value) -> String {
         Value::Vector2(v) => numbers(&v.to_array()),
         Value::Vector3(v) => numbers(&v.to_array()),
         Value::CFrame(c) => {
-            let (x, y, z) = panggung_core::glam::Mat3::from(c.matrix3)
-                .to_euler(panggung_core::glam::EulerRot::YXZ);
+            let (x, y, z) = voidcam_core::glam::Mat3::from(c.matrix3)
+                .to_euler(voidcam_core::glam::EulerRot::YXZ);
             format!(
                 "{} rotated {}",
                 numbers(&c.translation.to_array()),
@@ -214,7 +214,7 @@ pub fn convert(from: &Path, to: &Path) -> Result<Vec<String>> {
         })?;
     }
     let mut warnings = opened.warnings;
-    warnings.extend(panggung_io::save(to, &opened.dom, &opened.roots)?);
+    warnings.extend(voidcam_io::save(to, &opened.dom, &opened.roots)?);
     Ok(warnings)
 }
 

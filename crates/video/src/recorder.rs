@@ -3,12 +3,12 @@ use crate::audio::{self, Clip, RATE};
 use crate::encoder::{self, Format};
 use crate::ffmpeg::{CANCELLED, Cancelled, Ffmpeg, Process, Temp, args};
 use crate::mix::{Source, mix};
-use panggung_core::{Error, Result, SoundCue};
 use std::collections::{BTreeMap, HashMap};
 use std::fs::File;
 use std::io::BufWriter;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
+use voidcam_core::{Error, Result, SoundCue};
 
 /// The finished recording.
 #[derive(Debug, Clone)]
@@ -350,7 +350,7 @@ mod tests {
 
     #[test]
     fn publish_replaces_or_renames() {
-        let root = std::env::temp_dir().join(format!("panggung publish {}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("voidcam publish {}", std::process::id()));
         std::fs::create_dir_all(&root).unwrap();
         let (from, out) = (root.join("new"), root.join("v.mp4"));
         let mut warnings = vec![];

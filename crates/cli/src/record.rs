@@ -2,12 +2,12 @@
 
 use crate::cancel;
 use crate::scene::{Player, Settings, UNKNOWN_LIMIT};
-use panggung_core::{Error, FrameScene, Result, SoundCue};
-use panggung_render::{Pixels, Renderer, Samples};
-use panggung_video::{Quality, Recorder, Report};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
+use voidcam_core::{Error, FrameScene, Result, SoundCue};
+use voidcam_render::{Pixels, Renderer, Samples};
+use voidcam_video::{Quality, Recorder, Report};
 
 /// Finished frames that may wait for the encoder. More would only add memory, not speed.
 const QUEUE: usize = 3;

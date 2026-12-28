@@ -2,8 +2,8 @@
 
 use crate::canvas::Rect;
 use crate::tree::{finite, resolve, udim2, vec2};
-use panggung_core::glam::{Affine3A, Mat3, Quat, Vec2, Vec3};
-use panggung_core::{Camera, Dom, Id, UDim2};
+use voidcam_core::glam::{Affine3A, Mat3, Quat, Vec2, Vec3};
+use voidcam_core::{Camera, Dom, Id, UDim2};
 
 /// The active camera, by the same rules as `extract` in the sim crate.
 pub fn camera(dom: &Dom) -> Camera {

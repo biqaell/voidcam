@@ -2,9 +2,9 @@
 
 use crate::look::{colors, numbers};
 use crate::space::{at, turn, world};
-use panggung_core::glam::{Quat, Vec2, Vec3, Vec4};
-use panggung_core::{Dom, Id, Value, sample_colors, sample_numbers};
 use std::collections::{HashMap, VecDeque};
+use voidcam_core::glam::{Quat, Vec2, Vec3, Vec4};
+use voidcam_core::{Dom, Id, Value, sample_colors, sample_numbers};
 
 pub type Points = Vec<(Vec3, Vec2, Vec4)>;
 
@@ -293,7 +293,7 @@ impl Trail {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use panggung_core::glam::Affine3A;
+    use voidcam_core::glam::Affine3A;
 
     fn attachment(dom: &mut Dom, p: Vec3) -> Id {
         let ws = dom.service("Workspace");

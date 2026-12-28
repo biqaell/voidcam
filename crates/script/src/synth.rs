@@ -1,11 +1,11 @@
-//! The `Synth` global: sound effects made by `panggung-video::synth` for `Sound.SoundId`.
+//! The `Synth` global: sound effects made by `voidcam-video::synth` for `Sound.SoundId`.
 
 use crate::types::{number, wrong};
 use crate::{State, fail, meta, state};
 use mlua::{Lua, Table, Value as Any};
-use panggung_video::synth::{Envelope, Filter, Layer, Pass, Reverb, Sound, Wave};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
+use voidcam_video::synth::{Envelope, Filter, Layer, Pass, Reverb, Sound, Wave};
 
 /// A dedicated folder inside the project, so scripts can never overwrite the user's assets.
 const FOLDER: &str = "synth";

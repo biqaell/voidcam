@@ -6,8 +6,8 @@ use crate::instance::I;
 use crate::types::V3;
 use crate::{State, fail, meta, state};
 use mlua::{Lua, Table};
-use panggung_core::glam::{Affine3A, EulerRot, Mat3, Vec2, Vec3};
-use panggung_core::{Color3, Dom, Id, Value};
+use voidcam_core::glam::{Affine3A, EulerRot, Mat3, Vec2, Vec3};
+use voidcam_core::{Color3, Dom, Id, Value};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Group {

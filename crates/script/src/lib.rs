@@ -25,13 +25,13 @@ mod tests;
 
 use instance::{I, Member};
 use mlua::{IntoLuaMulti, Lua, LuaOptions, MultiValue, StdLib, Table};
-use panggung_core::glam::Vec2;
-use panggung_core::{Assets, Dom, Error, Id, Result, SoundCue, Value};
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::Duration;
+use voidcam_core::glam::Vec2;
+use voidcam_core::{Assets, Dom, Error, Id, Result, SoundCue, Value};
 
 /// The scene state other crates read between two `step` calls.
 pub struct Shared {

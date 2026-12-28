@@ -1,39 +1,108 @@
-# panggung
+<div align="center">
 
-Plays Roblox-style scenes from a Luau script, without Roblox Studio and without opening a window, and records them to MP4. Made for
-AI agents: the API reference is inside the binary, `check` reports problems without a GPU, and `shot` returns images an AI can look
-at. ("Panggung" is Indonesian for "stage".)
+# voidcam
 
-Status: version 0.1, tested on a single Windows PC so far (Intel HD 620). `shot`, `record`, and GLB import are proven there. macOS and
-Linux are untested. `convert` is experimental: meshes from a GLB do not show up in Roblox Studio yet. GLB files that already contain
-bones and animation are untested as well.
+**The headless 3D camera for AI agents.**
+
+Write a scene in Luau. Get an MP4. Fully headless, no Roblox Studio, no render queue.
+
+[![CI](https://github.com/skenarix-oss/voidcam/actions/workflows/ci.yml/badge.svg)](https://github.com/skenarix-oss/voidcam/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/skenarix-oss/voidcam)](https://github.com/skenarix-oss/voidcam/releases/latest)
+[![License](https://img.shields.io/badge/license-MIT%20or%20Apache--2.0-blue)](#license)
+
+<img src="docs/demo.gif" alt="An island of blocks assembles in space, a blocky hero lands on it, and the title voidcam appears" width="800">
+
+*This whole video is [one Luau file](examples/void/main.luau): no models, no textures, no sound files. [Watch it with sound](docs/demo.mp4).*
+
+</div>
+
+## Why voidcam
+- **Records in about real time.** The 9-second demo above records in 8.1 seconds on a 2016 laptop chip with integrated graphics. There is no render
+  queue to wait for.
+- **Runs on modest hardware.** No dedicated GPU needed. About 260 MB of RAM, plus ffmpeg.
+- **One 21 MB program.** No editor to install. The only extra is ffmpeg.
+- **Made for the agent loop.** An AI agent writes the scene, `check`s it, looks at the frames from `shot`, fixes it, and records. The API
+  reference is inside the program, and there is an MCP server.
+- **Never drops a frame.** Time is virtual: a slower computer takes longer, but the video stays smooth.
+- **An API many people know.** Parts, CFrames, tweens, particles, and Motor6D rigs work like in Roblox. On top of that come keyframe
+  curves, polygon modeling, GLB import, rigid-body physics, and synthesized sound.
 
 ## Install
-**Windows:** download the zip from the [latest release](https://github.com/skenarix-oss/panggung/releases/latest), extract it, and put
-the folder in your `PATH`. Install ffmpeg 4.4 or newer with `winget install Gyan.FFmpeg`, then run `panggung info`.
+**Windows**, in PowerShell:
+```powershell
+winget install Gyan.FFmpeg
+irm https://raw.githubusercontent.com/skenarix-oss/voidcam/main/install.ps1 | iex
+```
+The [script](install.ps1) downloads the latest release, verifies its checksum, and adds it to your `PATH`. You can also take the zip from
+[Releases](https://github.com/skenarix-oss/voidcam/releases/latest) yourself. The program is not code-signed, so SmartScreen may warn.
 
-**From source:**
-1. A recent Rust from <https://rustup.rs> (tested with 1.101), plus a C++ compiler (Windows: Visual Studio Build Tools).
-2. ffmpeg 4.4 or newer: Windows `winget install Gyan.FFmpeg`, macOS `brew install ffmpeg`, Linux `sudo apt install ffmpeg`.
-3. In this folder:
-   ```sh
-   cargo install --path crates/cli
-   panggung info
-   ```
-
-`panggung info` shows the GPU and encoder that will be used. Without a suitable GPU, Windows falls back to WARP (software, slow).
-Environment variables: `PANGGUNG_FFMPEG` points to a specific ffmpeg, `WGPU_BACKEND=dx12` or `vulkan` forces a GPU backend.
-
-## Quick start
+**From source** (needs [Rust](https://rustup.rs), a C++ compiler, and ffmpeg 4.4 or newer):
 ```sh
-panggung new film
-panggung docs start
-panggung check film/main.luau
-panggung shot film/main.luau --time 1 --time 3 -o check.png
-panggung record film/main.luau -o film.mp4
+cargo install --git https://github.com/skenarix-oss/voidcam voidcam
 ```
 
-A new project is truly empty. Code samples for every feature are in `panggung docs <topic>`.
+Then run `voidcam info` to see the GPU and encoder that will be used.
+
+## Try it
+```sh
+voidcam new film
+voidcam check film/main.luau
+voidcam shot film/main.luau --time 1 --time 3 -o check.png
+voidcam record film/main.luau -o film.mp4
+```
+
+A scene is ordinary Luau:
+```luau
+Stage.Duration = 3
+
+local box = Instance.new("Part")
+box.Anchored, box.Size = true, Vector3.one * 3
+box.Color, box.Material = Color3.fromRGB(255, 120, 40), Enum.Material.Wood
+box.Parent = workspace
+
+local spin = Timeline.new()
+spin:Key(box, "CFrame", 0, CFrame.new(0, 2, 0))
+spin:Key(box, "CFrame", 3, CFrame.new(0, 2, 0) * CFrame.Angles(0, math.pi / 2, 0))
+spin:Play()
+
+workspace.CurrentCamera.CFrame = CFrame.lookAt(Vector3.new(6, 6, 10), Vector3.new(0, 2, 0))
+```
+Start with `voidcam docs start`, or play with the [demo scene](examples/void/main.luau).
+
+## Use it with an AI agent
+Replace the path with your video project folder. The MCP tools only read and write inside that folder.
+
+**Claude Code**
+```sh
+claude mcp add voidcam -- voidcam mcp C:/path/to/project
+```
+To teach Claude the workflow, copy `skills/voidcam` to `.claude/skills/` in your project or home folder.
+
+**Codex** (`~/.codex/config.toml`)
+```toml
+[mcp_servers.voidcam]
+command = "voidcam"
+args = ["mcp", "C:/path/to/project"]
+tool_timeout_sec = 3600
+```
+
+**Cursor** (`.cursor/mcp.json`)
+```json
+{ "mcpServers": { "voidcam": { "command": "voidcam", "args": ["mcp", "C:/path/to/project"] } } }
+```
+
+For other agents that can run commands it is enough to say: "run `voidcam docs start` first".
+
+## Speed
+The slowest of several runs, measured on an Intel i5-7200U (2016) with integrated HD Graphics 620 and 12 GB of RAM, at 1280x720 and 30 fps, including encoding:
+
+| Scene | Video | Time to record |
+|---|---:|---:|
+| [The demo above](examples/void/main.luau): 331 parts, particles, bloom, sound | 9 s | 8.1 s |
+| Effect-heavy character entrance with smoke, lightning, and a textured GLB | 12 s | 12.3 s |
+| Two skinned meshes bending on a plain floor | 3 s | 1.7 s |
+
+Motion blur multiplies the work: `--motion-blur 8` draws every frame eight times, so expect a multiple of these times.
 
 ## Commands
 | Command | Purpose |
@@ -48,58 +117,37 @@ A new project is truly empty. Code samples for every feature are in `panggung do
 | `mcp [folder]` | MCP server |
 | `info` | GPU, encoder, version |
 
-All options: `panggung <command> --help`.
+All options: `voidcam <command> --help`.
 
 ## Guarantees
 - **Virtual time.** Frame n is at second `n / fps`. A slow computer only makes the recording take longer, never choppy.
-- **Repeatable.** The content of a scene is the same on every run, unless the script walks a table keyed by Instance (`panggung docs
+- **Repeatable.** The content of a scene is the same on every run, unless the script walks a table keyed by Instance (`voidcam docs
   language`). Pixels can differ slightly between GPUs, and text depends on the installed fonts.
 - **Empty.** No sample scenes, styles, or bundled assets.
 - **Limited to the project folder.** Scripts only read files in the folder of their scene and only write to `synth/` inside it. There is
   no internet access. The MCP tools are limited to the folder given when the server starts.
 - **Not silent.** Unsupported Roblox features give a warning or an error. Those without a warning yet are listed in
-  `panggung docs limits`.
+  `voidcam docs limits`.
 - **Old files are safe.** `record` replaces the destination only once the picture is complete. Ctrl+C leaves no file behind. A failed
   sound mix becomes a warning, and the video is still saved.
 
 The `synth/` folder belongs to the tool: its contents are overwritten every time a scene that uses `Synth` runs.
 
-## Connecting an AI agent
-Replace the path with your video project folder. The panggung MCP tools only read and write inside that folder.
+## Status
+Version 0.1, tested on one Windows PC so far. Expect rough edges, and please [report them](https://github.com/skenarix-oss/voidcam/issues).
+- macOS and Linux have no download yet and have not been tried on real hardware.
+- `convert` is experimental: meshes from a GLB do not show up in Roblox Studio yet.
+- GLB files that already contain bones and animation are untested. There is no automatic rigging.
+- Everything else that is missing is listed in [`voidcam docs limits`](crates/cli/docs/limits.md).
 
-**Claude Code**
-```sh
-claude mcp add panggung -- panggung mcp C:/path/to/project
-```
-To teach Claude the workflow, copy `skills/panggung` to `.claude/skills/` in your project or home folder.
-
-**Codex** (`~/.codex/config.toml`)
-```toml
-[mcp_servers.panggung]
-command = "panggung"
-args = ["mcp", "C:/path/to/project"]
-tool_timeout_sec = 3600
-```
-
-**Cursor** (`.cursor/mcp.json`)
-```json
-{ "mcpServers": { "panggung": { "command": "panggung", "args": ["mcp", "C:/path/to/project"] } } }
-```
-
-For other agents that can run commands it is enough to say: "run `panggung docs start` first".
-
-## Development
-The structure of the code and its data conventions are in [ARCHITECTURE.md](ARCHITECTURE.md).
-```sh
-cargo clippy --workspace --all-targets
-cargo test --workspace
-```
+## Contributing
+See [CONTRIBUTING.md](CONTRIBUTING.md) and [ARCHITECTURE.md](ARCHITECTURE.md). Made something with voidcam? Open an issue and show it.
 
 ## License
 MIT or Apache-2.0, at your option: [LICENSE-MIT](LICENSE-MIT), [LICENSE-APACHE](LICENSE-APACHE). ffmpeg is a separate program with its
 own license and is not included.
 
 The binary contains third-party libraries, including `option-ext`, which is licensed under MPL-2.0. When you redistribute
-`panggung.exe`, include [THIRD-PARTY-LICENSES.txt](THIRD-PARTY-LICENSES.txt) together with both license files above.
+`voidcam.exe`, include [THIRD-PARTY-LICENSES.txt](THIRD-PARTY-LICENSES.txt) together with both license files above.
 
-panggung is not affiliated with or endorsed by Roblox Corporation.
+voidcam is not affiliated with or endorsed by Roblox Corporation.

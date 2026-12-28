@@ -1,16 +1,16 @@
 # Workflow, time rules, and the skeleton of a scene
 
-panggung runs a Luau script with a Roblox-style API, computes its motion and lighting, and records it to
+voidcam runs a Luau script with a Roblox-style API, computes its motion and lighting, and records it to
 MP4. There is no Roblox Studio, window, player, or internet. A scene starts empty: no floor, no character,
 no built-in assets.
 
 ## Recommended workflow
-1. `panggung new film` creates `film/main.luau` and `film/assets/`.
+1. `voidcam new film` creates `film/main.luau` and `film/assets/`.
 2. Write the scene in `main.luau`. Put GLB files, images, sounds, and fonts in the same folder.
-3. Run `panggung check film/main.luau --json` until `errors` is empty. Read `problems` and `warnings` too.
-4. Run `panggung shot film/main.luau --time 0.5 --time 2 --time 4 -o check.png`, then look at the images. Numbers
+3. Run `voidcam check film/main.luau --json` until `errors` is empty. Read `problems` and `warnings` too.
+4. Run `voidcam shot film/main.luau --time 0.5 --time 2 --time 4 -o check.png`, then look at the images. Numbers
    cannot tell you whether the composition, colors, and poses are good.
-5. Fix, repeat, and only then run `panggung record film/main.luau -o film.mp4`.
+5. Fix, repeat, and only then run `voidcam record film/main.luau -o film.mp4`.
 
 ## Time rules
 - Time is virtual: frame n is always at second `n / fps`, however fast or slow the computer is.

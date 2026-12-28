@@ -8,11 +8,11 @@ use mlua::{
     FromLua, Function, IntoLua, IntoLuaMulti, Lua, LuaString, MetaMethod, MultiValue, Table,
     UserData, UserDataFields, UserDataMethods,
 };
-use panggung_core::glam::Vec2;
-use panggung_core::{Id, Value};
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
+use voidcam_core::glam::Vec2;
+use voidcam_core::{Id, Value};
 
 pub struct Inst {
     pub id: Id,

@@ -4,8 +4,8 @@ use crate::canvas::{Bake, Gradient, Rect, bounds};
 use crate::paint::{Painter, Place, solid, tint};
 use crate::text::{Block, Line, Style};
 use crate::tree::{Ctx, Node, finite, text_block, truncate};
-use panggung_core::glam::{Vec2, Vec4};
-use panggung_core::{Color3, UiQuad};
+use voidcam_core::glam::{Vec2, Vec4};
+use voidcam_core::{Color3, UiQuad};
 
 impl Painter<'_> {
     pub(crate) fn text(&mut self, node: &Node, place: Place, out: &mut Vec<UiQuad>) {

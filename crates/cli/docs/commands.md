@@ -1,16 +1,16 @@
 # Command line, the meaning of the check report, and MCP
 
 ```text
-panggung new <folder>
-panggung check <scene> [--json] [--fps 30] [--size 1280x720] [--to seconds]
-panggung shot <scene> --time 3.2 [--time 5] -o check.png [--size] [--fps] [--msaa 1|4] [--motion-blur N]
-panggung record <scene> -o video.mp4 [--fps 30] [--size 1280x720] [--from] [--to]
+voidcam new <folder>
+voidcam check <scene> [--json] [--fps 30] [--size 1280x720] [--to seconds]
+voidcam shot <scene> --time 3.2 [--time 5] -o check.png [--size] [--fps] [--msaa 1|4] [--motion-blur N]
+voidcam record <scene> -o video.mp4 [--fps 30] [--size 1280x720] [--from] [--to]
                 [--motion-blur N] [--msaa 1|4] [--quality draft|high|max]
-panggung tree <file> [--json] [--props] [--depth N]
-panggung convert <in> <out>
-panggung docs [topic | all]
-panggung info
-panggung mcp [folder]
+voidcam tree <file> [--json] [--props] [--depth N]
+voidcam convert <in> <out>
+voidcam docs [topic | all]
+voidcam info
+voidcam mcp [folder]
 ```
 
 - A scene is a `.luau`, `.lua`, `.rbxlx`, or `.rbxl` file. For a place, its active Scripts and LocalScripts are run.
@@ -46,5 +46,5 @@ panggung mcp [folder]
 `check` does not judge beauty and does not know when one object hides another. Always look at the images from `shot`.
 
 ## MCP
-`panggung mcp <folder>` offers the tools `docs` `check` `shot` `record` `tree` `convert` `read_file` `write_file` over stdio.
+`voidcam mcp <folder>` offers the tools `docs` `check` `shot` `record` `tree` `convert` `read_file` `write_file` over stdio.
 All paths are relative to that folder and cannot leave it. Files starting with a dot cannot be written.

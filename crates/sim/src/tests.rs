@@ -1,7 +1,7 @@
 use crate::Simulator;
-use panggung_core::glam::{Affine3A, Quat, Vec2, Vec3, Vec4};
-use panggung_core::*;
 use std::sync::Arc;
+use voidcam_core::glam::{Affine3A, Quat, Vec2, Vec3, Vec4};
+use voidcam_core::*;
 
 struct World {
     dom: Dom,

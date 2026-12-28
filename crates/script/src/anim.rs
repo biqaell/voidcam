@@ -7,11 +7,11 @@ use crate::types::{TweenInfo, enum_item, from_lua_as};
 use crate::virtuals::Group;
 use crate::{State, fail, state};
 use mlua::{IntoLua, IntoLuaMulti, Lua, MultiValue, Table};
-use panggung_core::glam::{Quat, Vec4};
-use panggung_core::{Channel, Clip, ClipTrack, EnumItem, Id, Value};
 use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::sync::Arc;
+use voidcam_core::glam::{Quat, Vec4};
+use voidcam_core::{Channel, Clip, ClipTrack, EnumItem, Id, Value};
 
 struct Goal {
     prop: Rc<Prop>,
@@ -227,7 +227,7 @@ impl State {
                         Value::Nil => match &end {
                             Value::Number(_) => Value::Number(0.0),
                             Value::Color3(_) => {
-                                Value::Color3(panggung_core::Color3::new(0.0, 0.0, 0.0))
+                                Value::Color3(voidcam_core::Color3::new(0.0, 0.0, 0.0))
                             }
                             other => other.clone(),
                         },

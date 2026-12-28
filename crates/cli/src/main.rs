@@ -1,4 +1,4 @@
-//! `panggung`: plays Roblox-style scenes without a window and records them to MP4.
+//! `voidcam`: a headless 3D camera that plays Roblox-style scenes and records them to MP4.
 
 mod args;
 mod cancel;
@@ -13,8 +13,6 @@ mod testing;
 mod tree;
 
 use args::{Args, Flags};
-use panggung_core::{Error, Result};
-use panggung_video::Quality;
 use record::{Look, Progress, Recorded, Request};
 use scene::{Log, Settings};
 use std::fmt::Write as _;
@@ -22,14 +20,16 @@ use std::io::{IsTerminal, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
+use voidcam_core::{Error, Result};
+use voidcam_video::Quality;
 
 /// The instance tree and the XML library recurse deeper than the main Windows stack (1 MB) allows.
 const STACK: usize = 64 << 20;
 
 const HELP: &str = "\
-panggung - play Roblox-style Luau scenes without a window, record to MP4
+voidcam - headless 3D camera: write a scene in Luau, record it to MP4
 
-Usage: panggung <command> [arguments]
+Usage: voidcam <command> [arguments]
 
   new <folder>                    create an empty project
   check <scene>                   run without a GPU, report errors and problems
@@ -42,7 +42,7 @@ Usage: panggung <command> [arguments]
   mcp [folder]                    MCP server over stdio for AI agents
   info                            GPU, encoder, and version
 
-A scene is a .luau, .rbxlx, or .rbxl file. Details: panggung <command> --help
+A scene is a .luau, .rbxlx, or .rbxl file. Details: voidcam <command> --help
 ";
 
 struct Command {
@@ -57,7 +57,7 @@ const COMMANDS: &[Command] = &[
         name: "new",
         flags: &[],
         help: "\
-panggung new <folder>
+voidcam new <folder>
 
 Create an empty project: a main.luau with a minimal skeleton, and an assets folder.
 A folder that already contains main.luau is refused.
@@ -68,7 +68,7 @@ A folder that already contains main.luau is refused.
         name: "check",
         flags: &[("json", false), ("fps", true), ("size", true), ("to", true)],
         help: "\
-panggung check <scene> [--json] [--fps 30] [--size 1280x720] [--to seconds]
+voidcam check <scene> [--json] [--fps 30] [--size 1280x720] [--to seconds]
 
 Run the scene to the end without a GPU. Reports script errors with line numbers, warnings,
 duration, object counts, and problems that can be computed: objects going through the floor,
@@ -93,7 +93,7 @@ Exit code 1 when there are script errors; problems and warnings do not change it
             ("motion-blur", true),
         ],
         help: "\
-panggung shot <scene> --time 3.2 [--time 5 ...] -o check.png
+voidcam shot <scene> --time 3.2 [--time 5 ...] -o check.png
 
 Run the scene up to that second and save the image. With several --time options, the second is
 added to the file name: check-3.20.png, check-5.00.png.
@@ -120,7 +120,7 @@ added to the file name: check-3.20.png, check-5.00.png.
             ("quality", true),
         ],
         help: "\
-panggung record <scene> -o video.mp4 [options]
+voidcam record <scene> -o video.mp4 [options]
 
   -o, --out       output .mp4 file; default video.mp4. An old file is replaced only on success
   --fps           default 30
@@ -139,7 +139,7 @@ or newer. Ctrl+C cancels without leaving a file behind.
         name: "tree",
         flags: &[("json", false), ("props", false), ("depth", true)],
         help: "\
-panggung tree <file> [--json] [--props] [--depth N]
+voidcam tree <file> [--json] [--props] [--depth N]
 
 Show the instance tree inside a .rbxlx .rbxl .rbxm .rbxmx .glb .gltf, or a .luau scene at second 0.
 
@@ -152,7 +152,7 @@ Show the instance tree inside a .rbxlx .rbxl .rbxm .rbxmx .glb .gltf, or a .luau
         name: "convert",
         flags: &[],
         help: "\
-panggung convert <in> <out>
+voidcam convert <in> <out>
 
 In: .rbxlx .rbxl .rbxm .rbxmx .glb .gltf .luau. Out: .rbxlx .rbxl .rbxm .rbxmx.
 Experimental: meshes from a GLB do not show up in Roblox Studio yet.
@@ -165,7 +165,7 @@ in the same folder. Meshes and clips made by scripts are not saved.
         name: "docs",
         flags: &[],
         help: "\
-panggung docs [topic]
+voidcam docs [topic]
 
 Without a topic: the list of topics. \"all\" shows the whole reference.
 ",
@@ -179,10 +179,10 @@ Without a topic: the list of topics. \"all\" shows the whole reference.
         name: "mcp",
         flags: &[],
         help: "\
-panggung mcp [folder]
+voidcam mcp [folder]
 
 MCP server over stdio. All tools are limited to that folder; default: the working folder.
-Example for Claude Code: claude mcp add panggung -- panggung mcp C:/path/to/project
+Example for Claude Code: claude mcp add voidcam -- voidcam mcp C:/path/to/project
 ",
         run: |args| {
             args.at_most(1)?;
@@ -195,7 +195,7 @@ Example for Claude Code: claude mcp add panggung -- panggung mcp C:/path/to/proj
         name: "info",
         flags: &[],
         help: "\
-panggung info
+voidcam info
 
 Show the version, GPU, ffmpeg, and the encoder that will be used.
 ",
@@ -244,12 +244,12 @@ fn dispatch(list: &[String]) -> Result<ExitCode> {
         return Ok(ExitCode::SUCCESS);
     }
     if name == "--version" || name == "-V" {
-        print(concat!("panggung ", env!("CARGO_PKG_VERSION"), "\n"));
+        print(concat!("voidcam ", env!("CARGO_PKG_VERSION"), "\n"));
         return Ok(ExitCode::SUCCESS);
     }
     let command = COMMANDS.iter().find(|c| c.name == name).ok_or_else(|| {
         Error::new(format!(
-            "There is no command \"{name}\". See panggung --help"
+            "There is no command \"{name}\". See voidcam --help"
         ))
     })?;
     if list[1..].iter().any(is_help) {
@@ -344,7 +344,7 @@ fn new(args: &Args) -> Result<ExitCode> {
     args.at_most(1)?;
     let main = project::create(&args.path(0, "project folder name")?)?;
     print(&format!(
-        "{} created\nCheck it with: panggung check \"{0}\"\n",
+        "{} created\nCheck it with: voidcam check \"{0}\"\n",
         main.display()
     ));
     Ok(ExitCode::SUCCESS)
@@ -554,9 +554,9 @@ fn info(args: &Args) -> Result<ExitCode> {
     args.at_most(0)?;
     let Settings { fps, size } = Settings::default();
     let gpu = record::gpu();
-    let video = panggung_video::probe(size, fps, Quality::High);
+    let video = voidcam_video::probe(size, fps, Quality::High);
     let mut out = format!(
-        "panggung {} ({} {})\n",
+        "voidcam {} ({} {})\n",
         env!("CARGO_PKG_VERSION"),
         std::env::consts::OS,
         std::env::consts::ARCH

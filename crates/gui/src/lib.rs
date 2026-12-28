@@ -22,10 +22,10 @@ mod text;
 mod tree;
 
 use canvas::Rect;
-use panggung_core::glam::{Affine2, Vec2, Vec3};
-use panggung_core::{Assets, Dom, Id, UiQuad};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
+use voidcam_core::glam::{Affine2, Vec2, Vec3};
+use voidcam_core::{Assets, Dom, Id, UiQuad};
 
 /// Each message is delivered only once.
 #[derive(Default)]

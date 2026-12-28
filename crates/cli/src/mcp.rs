@@ -7,7 +7,6 @@ use crate::project::Project;
 use crate::record::{Look, Request};
 use crate::scene::Settings;
 use crate::{args, cancel, check, docs, record, tree};
-use panggung_core::{Error, Result};
 use serde_json::{Value as Json, json};
 use std::collections::HashSet;
 use std::io::{BufRead, Write};
@@ -15,6 +14,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, mpsc};
 use std::time::{Duration, Instant};
+use voidcam_core::{Error, Result};
 
 /// Newest first.
 const PROTOCOLS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
@@ -22,7 +22,7 @@ const MAX_SHOTS: usize = 8;
 /// Text limit for one reply, so it does not fill the AI's context.
 const MAX_TEXT: usize = 100_000;
 
-const INSTRUCTIONS: &str = "panggung plays Roblox-style Luau scripts without Roblox Studio and records them to MP4. Before writing a scene, call docs with the topics \"start\" and \"limits\". Workflow: write_file main.luau, check until clean, shot at a few points in time and look at the images, fix, and only then record. All paths are relative to the project folder.";
+const INSTRUCTIONS: &str = "voidcam plays Roblox-style Luau scripts without Roblox Studio and records them to MP4. Before writing a scene, call docs with the topics \"start\" and \"limits\". Workflow: write_file main.luau, check until clean, shot at a few points in time and look at the images, fix, and only then record. All paths are relative to the project folder.";
 
 type Failure = (i64, String);
 
@@ -89,7 +89,7 @@ pub fn serve(folder: &Path) -> Result<()> {
             let _ = tx.send(Work::Quit);
         })?;
     }
-    eprintln!("panggung mcp: project folder {}", project.root().display());
+    eprintln!("voidcam mcp: project folder {}", project.root().display());
     {
         let shared = shared.clone();
         std::thread::spawn(move || {
@@ -201,7 +201,7 @@ fn hello(params: &Json) -> Json {
     json!({
         "protocolVersion": version,
         "capabilities": { "tools": {} },
-        "serverInfo": { "name": "panggung", "title": "panggung", "version": env!("CARGO_PKG_VERSION") },
+        "serverInfo": { "name": "voidcam", "title": "voidcam", "version": env!("CARGO_PKG_VERSION") },
         "instructions": INSTRUCTIONS,
     })
 }
@@ -232,7 +232,7 @@ fn tools() -> Vec<Json> {
     vec![
         tool(
             "docs",
-            "Luau API reference and how panggung works. Without a topic: the list of topics.",
+            "Luau API reference and how voidcam works. Without a topic: the list of topics.",
             &[],
             true,
             json!({ "topic": text("Topic name, or \"all\"") }),
@@ -317,7 +317,7 @@ fn answer(project: &Project, id: &Json, params: &Json, notify: &mut dyn FnMut(&J
     let name = params["name"].as_str().unwrap_or_default();
     let input = Input(&params["arguments"]);
     let ran = catch_unwind(AssertUnwindSafe(|| call(project, name, input, &mut report)))
-        .unwrap_or_else(|_| Err(Error::new("Something went wrong inside panggung itself; this scene triggered it. Simplify it and try again")));
+        .unwrap_or_else(|_| Err(Error::new("Something went wrong inside voidcam itself; this scene triggered it. Simplify it and try again")));
     let (content, failed) = match ran {
         Ok(content) => (content, false),
         Err(e) => (vec![text(e.0)], true),

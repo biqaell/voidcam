@@ -1,6 +1,6 @@
 //! Collision shapes and contact point search (SAT with face clipping).
 
-use panggung_core::glam::{Affine3A, Mat3, Vec3};
+use voidcam_core::glam::{Affine3A, Mat3, Vec3};
 
 pub struct Hull {
     pub points: Vec<Vec3>,
@@ -423,7 +423,7 @@ fn cross_edges(ha: &Hull, hb: &Hull, m: &Affine3A, n: Vec3, gap: f32) -> Touch {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use panggung_core::glam::Quat;
+    use voidcam_core::glam::Quat;
 
     fn put(p: Vec3, q: Quat) -> Affine3A {
         Affine3A::from_rotation_translation(q, p)

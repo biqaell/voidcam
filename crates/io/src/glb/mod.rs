@@ -8,9 +8,9 @@ mod scene;
 use crate::{Loaded, Warnings, folder, inside, key_path, read};
 use gltf::accessor::{DataType, sparse::IndexType};
 use gltf::{Accessor, Document, buffer};
-use panggung_core::glam::{Affine3A, Mat4, Quat, Vec3, Vec4};
-use panggung_core::{Assets, Dom, Error, Result};
 use std::path::{Path, PathBuf};
+use voidcam_core::glam::{Affine3A, Mat4, Quat, Vec3, Vec4};
+use voidcam_core::{Assets, Dom, Error, Result};
 
 /// Limit on the number of elements in one accessor and on the number of vertices in the whole
 /// result.

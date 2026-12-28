@@ -2,9 +2,9 @@
 
 use crate::Axis;
 use crate::mesh::{EditMesh, count, finite, number, pairs, positive};
-use panggung_core::glam::{Vec2, Vec3};
-use panggung_core::{Error, Result};
 use std::collections::HashSet;
+use voidcam_core::glam::{Vec2, Vec3};
+use voidcam_core::{Error, Result};
 
 /// How the influence fades from the center (1) to the edge of the radius (0).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

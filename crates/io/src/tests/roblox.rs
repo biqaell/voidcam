@@ -1,8 +1,8 @@
 use super::*;
 use crate::{load, save};
-use panggung_core::glam::{Quat, Vec2};
-use panggung_core::{Assets, Color3, ColorKey, EnumItem, NumberKey, UDim, UDim2, Value};
 use std::path::Path;
+use voidcam_core::glam::{Quat, Vec2};
+use voidcam_core::{Assets, Color3, ColorKey, EnumItem, NumberKey, UDim, UDim2, Value};
 
 fn item(ty: &str, name: &str, value: u32) -> Value {
     Value::Enum(EnumItem {
@@ -14,7 +14,7 @@ fn item(ty: &str, name: &str, value: u32) -> Value {
 
 fn turned() -> Affine3A {
     Affine3A::from_rotation_translation(
-        Quat::from_euler(panggung_core::glam::EulerRot::XYZ, 0.3, 1.1, -0.7),
+        Quat::from_euler(voidcam_core::glam::EulerRot::XYZ, 0.3, 1.1, -0.7),
         Vec3::new(1.5, -2.0, 30.25),
     )
 }

@@ -3,8 +3,8 @@
 use crate::canvas::{Bake, Rect, Shape};
 use crate::paint::{Painter, Place, solid, tint};
 use crate::tree::{Node, finite, resolve, udim2, vec2};
-use panggung_core::glam::{Vec2, Vec4};
-use panggung_core::{Color3, Dom, Id, UDim, UDim2, UiQuad, Value};
+use voidcam_core::glam::{Vec2, Vec4};
+use voidcam_core::{Color3, Dom, Id, UDim, UDim2, UiQuad, Value};
 
 impl Painter<'_> {
     pub(crate) fn picture(&mut self, node: &Node, place: Place, out: &mut Vec<UiQuad>) {

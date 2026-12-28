@@ -83,7 +83,7 @@ struct Folder(PathBuf);
 impl Folder {
     fn new(name: &str, files: &[(&str, &[u8])]) -> Self {
         let root =
-            std::env::temp_dir().join(format!("panggung-script-{}-{name}", std::process::id()));
+            std::env::temp_dir().join(format!("voidcam-script-{}-{name}", std::process::id()));
         for (path, content) in files {
             let path = root.join("project").join(path);
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();

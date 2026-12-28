@@ -3,9 +3,9 @@
 use super::mesh::{Kind, Meshes};
 use super::{Source, anim, attributes, material, rotation};
 use crate::Warnings;
-use panggung_core::glam::{Affine3A, Mat3, Mat4, Vec2, Vec3, Vec4};
-use panggung_core::{Assets, Dom, Error, Id, Result, Value};
 use std::collections::{HashMap, HashSet};
+use voidcam_core::glam::{Affine3A, Mat3, Mat4, Vec2, Vec3, Vec4};
+use voidcam_core::{Assets, Dom, Error, Id, Result, Value};
 
 const MAX_DEPTH: usize = 500;
 

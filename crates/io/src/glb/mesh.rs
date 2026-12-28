@@ -4,9 +4,9 @@ use super::{MAX_COUNT, Source, direction, material};
 use crate::Warnings;
 use gltf::Semantic;
 use gltf::mesh::Mode;
-use panggung_core::glam::{Affine3A, Mat3, Vec2, Vec3, Vec4};
-use panggung_core::{AssetKey, Assets, Error, MeshData, Result, Vertex};
 use std::collections::HashMap;
+use voidcam_core::glam::{Affine3A, Mat3, Vec2, Vec3, Vec4};
+use voidcam_core::{AssetKey, Assets, Error, MeshData, Result, Vertex};
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Kind {

@@ -4,10 +4,10 @@
 use crate::meta;
 use crate::types::*;
 use mlua::{FromLua, Lua, Table, Variadic};
-use panggung_core::glam::Vec2;
-use panggung_core::{Color3, ColorKey, NumberKey, UDim, UDim2};
 use rbx_types::BrickColor;
 use std::cell::Cell;
+use voidcam_core::glam::Vec2;
+use voidcam_core::{Color3, ColorKey, NumberKey, UDim, UDim2};
 
 fn check_times(times: impl Iterator<Item = f32> + Clone, what: &str) -> mlua::Result<()> {
     let bad = |why: &str| Err(mlua::Error::runtime(format!("{what}: {why}")));

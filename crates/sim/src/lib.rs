@@ -12,7 +12,7 @@ mod space;
 #[cfg(test)]
 mod tests;
 
-use panggung_core::{Assets, Dom, FrameScene, Value};
+use voidcam_core::{Assets, Dom, FrameScene, Value};
 
 /// Holds all state between frames. One `Simulator` for one `Dom`.
 #[derive(Default)]

@@ -1,10 +1,10 @@
 //! Validates `SoundCue`s and builds the ffmpeg arguments for reading sound files and joining the
 //! mix with the video. The mixing itself is in `mix.rs`.
 use crate::ffmpeg::args;
-use panggung_core::SoundCue;
 use std::ffi::OsString;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
+use voidcam_core::SoundCue;
 
 pub const RATE: u32 = 48000;
 const QUIET: [&str; 6] = [
@@ -127,7 +127,7 @@ mod tests {
     struct Folder(PathBuf);
     impl Folder {
         fn new(name: &str) -> Self {
-            let path = std::env::temp_dir().join(format!("panggung {name} {}", std::process::id()));
+            let path = std::env::temp_dir().join(format!("voidcam {name} {}", std::process::id()));
             std::fs::create_dir_all(&path).unwrap();
             Self(path)
         }

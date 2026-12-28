@@ -4,9 +4,9 @@ use crate::cframe::{build, parts};
 use crate::virtuals::pivot;
 use crate::{State, fail, meta};
 use mlua::Lua;
-use panggung_core::glam::{Affine3A, Vec3};
-use panggung_core::{Channel, Clip, Dom, Id, Value};
 use std::sync::Arc;
+use voidcam_core::glam::{Affine3A, Vec3};
+use voidcam_core::{Channel, Clip, Dom, Id, Value};
 
 /// A bone's rest position relative to its owning part, the same as `sim` computes.
 pub fn rest(dom: &Dom, bone: Id) -> Affine3A {

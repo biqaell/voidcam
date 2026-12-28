@@ -21,7 +21,7 @@ pub fn probe(
     size: (u32, u32),
     fps: u32,
     quality: Quality,
-) -> panggung_core::Result<(String, &'static str)> {
+) -> voidcam_core::Result<(String, &'static str)> {
     let ffmpeg = ffmpeg::Ffmpeg::find()?;
     let format = encoder::Format { size, fps, quality };
     let (encoder, _) = encoder::choose(&ffmpeg, format, || false)?;

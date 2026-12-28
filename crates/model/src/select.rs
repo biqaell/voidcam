@@ -1,9 +1,9 @@
 //! Selects faces, edges, and points by conditions; named tags.
 
 use crate::mesh::{Edges, EditMesh, Side, Union, degrees_between, direction, finite, key, number};
-use panggung_core::glam::Vec3;
-use panggung_core::{Error, Result};
 use std::collections::HashSet;
+use voidcam_core::glam::Vec3;
+use voidcam_core::{Error, Result};
 
 /// Every condition that is set must hold.
 #[derive(Debug, Clone)]

@@ -1,7 +1,7 @@
 //! The reference embedded in the binary. Every `luau` block is run by the test below.
 
-use panggung_core::{Error, Result};
 use std::fmt::Write;
+use voidcam_core::{Error, Result};
 
 macro_rules! topics {
     ($($name:literal),+ $(,)?) => {
@@ -34,7 +34,7 @@ pub fn docs(topic: Option<&str>) -> Result<String> {
     let title = |text: &'static str| text.lines().next().unwrap_or("").trim_start_matches("# ");
     match topic {
         None => {
-            let mut out = String::from("Topics (panggung docs <topic>, or \"all\"):\n\n");
+            let mut out = String::from("Topics (voidcam docs <topic>, or \"all\"):\n\n");
             for (name, text) in TOPICS {
                 let _ = writeln!(out, "  {name:<10} {}", title(text));
             }

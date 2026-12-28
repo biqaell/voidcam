@@ -1,8 +1,8 @@
 use super::*;
 use crate::{load, load_image};
-use panggung_core::glam::{Mat4, Quat, Vec4};
-use panggung_core::{Assets, Channel, Color3, Value};
 use serde_json::{Value as Json, json};
+use voidcam_core::glam::{Mat4, Quat, Vec4};
+use voidcam_core::{Assets, Channel, Color3, Value};
 
 /// A small GLB builder: data goes in as accessors, the rest is plain JSON.
 struct Maker {
@@ -100,7 +100,7 @@ struct Scene {
     _temp: Temp,
 }
 
-fn try_open(bytes: &[u8]) -> Result<Scene, panggung_core::Error> {
+fn try_open(bytes: &[u8]) -> Result<Scene, voidcam_core::Error> {
     let temp = Temp::new();
     let path = temp.write("uji.glb", bytes);
     let (mut dom, mut assets) = (Dom::default(), Assets::default());
@@ -132,7 +132,7 @@ impl Scene {
         let joints = self.dom.get(id).attributes.get("Joints");
         let points: Vec<(Vec3, Vec3)> = if let Some(Value::String(joints)) = joints {
             let bones: Vec<Affine3A> = joints.lines().map(|j| self.bone(id, j)).collect();
-            let skin = |v: &panggung_core::Vertex| {
+            let skin = |v: &voidcam_core::Vertex| {
                 let mut m = Mat4::ZERO;
                 for (j, w) in v.joints.iter().zip(v.weights.to_array()) {
                     m += Mat4::from(bones[*j as usize]) * w;
@@ -150,7 +150,7 @@ impl Scene {
             let flat = span.cmplt(Vec3::splat(1e-6));
             let scale = Vec3::select(flat, Vec3::ONE, size / span);
             let center = (mesh.min + mesh.max) * 0.5;
-            let put = |v: &panggung_core::Vertex| {
+            let put = |v: &voidcam_core::Vertex| {
                 (
                     place.transform_point3((v.position - center) * scale),
                     place.transform_vector3(v.normal / scale),

@@ -2,9 +2,9 @@
 
 use crate::emitter::{between, chance};
 use crate::space::range;
-use panggung_core::glam::{Vec2, Vec4};
-use panggung_core::{Color3, ColorKey, Dom, Id, NumberKey, Value, sample_numbers};
 use std::borrow::Cow;
+use voidcam_core::glam::{Vec2, Vec4};
+use voidcam_core::{Color3, ColorKey, Dom, Id, NumberKey, Value, sample_numbers};
 
 pub type Numbers<'a> = Cow<'a, [NumberKey]>;
 pub type Colors<'a> = Cow<'a, [ColorKey]>;

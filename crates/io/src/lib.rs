@@ -4,7 +4,7 @@
 //! - Property names in `Dom` always use the public spelling (`Size`, `Color`, `MeshId`, `Font`),
 //!   whatever the name in the file.
 //! - Properties Roblox cannot store (`Roughness`, `Emissive`, `_Emit`, `Transform`, ...) are saved
-//!   as attributes prefixed with `Panggung_` and restored to properties when read.
+//!   as attributes prefixed with `Voidcam_` and restored to properties when read.
 //! - Tags are stored as the String property `Tags`, one tag per line.
 //! - Meshes, images, and clips from a GLB are not copied into the Roblox file. Their keys are
 //!   written relative to the output file, and the GLB is loaded again when that file is read.
@@ -31,9 +31,9 @@ mod rbx;
 #[cfg(test)]
 mod tests;
 
-use panggung_core::{AssetKey, Assets, Dom, Error, Id, Result};
 use std::collections::HashSet;
 use std::path::{Component, Path, PathBuf};
+use voidcam_core::{AssetKey, Assets, Dom, Error, Id, Result};
 
 /// The limit for one input file.
 const MAX_FILE: u64 = 1 << 30;

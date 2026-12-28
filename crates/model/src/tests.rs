@@ -1,6 +1,6 @@
 use crate::*;
-use panggung_core::MeshData;
-use panggung_core::glam::{Affine3A, Quat, Vec2, Vec3, Vec4};
+use voidcam_core::MeshData;
+use voidcam_core::glam::{Affine3A, Quat, Vec2, Vec3, Vec4};
 
 fn v(x: f32, y: f32, z: f32) -> Vec3 {
     Vec3::new(x, y, z)
@@ -542,7 +542,7 @@ fn boolean_survives_round_and_turned_shapes() {
         for (j, b) in shapes.iter().enumerate().skip(i) {
             for turn in 0..2 {
                 let q = Quat::from_euler(
-                    panggung_core::glam::EulerRot::XYZ,
+                    voidcam_core::glam::EulerRot::XYZ,
                     turn as f32 * 0.7,
                     turn as f32 * 0.5,
                     turn as f32 * 0.25,
@@ -856,9 +856,9 @@ fn uv_color_weights() {
     m.uv_planar(None, Vec3::Z, 2.0).unwrap();
     m.uv_transform(None, Vec2::splat(2.0), 90.0, Vec2::X)
         .unwrap();
-    m.paint_faces(Some(&[0]), panggung_core::Color3::new(1.0, 0.0, 0.0), 1.0)
+    m.paint_faces(Some(&[0]), voidcam_core::Color3::new(1.0, 0.0, 0.0), 1.0)
         .unwrap();
-    m.paint_points(None, panggung_core::Color3::WHITE, 0.5)
+    m.paint_points(None, voidcam_core::Color3::WHITE, 0.5)
         .unwrap();
     sound(&m.build());
 

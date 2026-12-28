@@ -2,9 +2,9 @@
 
 use crate::mesh::{Corner, EditMesh, Face, count, key, newell, number, room};
 use crate::tri;
-use panggung_core::glam::Vec3;
-use panggung_core::{Error, Result};
 use std::collections::{HashMap, HashSet};
+use voidcam_core::glam::Vec3;
+use voidcam_core::{Error, Result};
 
 impl EditMesh {
     fn convex(&self, f: &Face) -> bool {

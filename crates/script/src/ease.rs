@@ -4,8 +4,8 @@ use crate::cframe;
 use crate::meta;
 use crate::types::{E, enum_from, from_lua, guess, to_lua, wrong};
 use mlua::{Lua, MetaMethod, UserData, UserDataFields, UserDataMethods};
-use panggung_core::glam::{Mat3, Quat, Vec2, Vec3};
-use panggung_core::{Color3, UDim, UDim2, Value};
+use voidcam_core::glam::{Mat3, Quat, Vec2, Vec3};
+use voidcam_core::{Color3, UDim, UDim2, Value};
 
 const BACK: f64 = 1.70158;
 

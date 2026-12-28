@@ -2,8 +2,8 @@
 
 use crate::Warnings;
 use crate::fonts::{Face, Fonts, Request, text_font, weight};
-use panggung_core::Color3;
-use panggung_core::glam::Vec2;
+use voidcam_core::Color3;
+use voidcam_core::glam::Vec2;
 
 /// A limit so that giant text from a script does not exhaust memory.
 const MAX_CHARS: usize = 20_000;

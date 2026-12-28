@@ -5,10 +5,10 @@ use crate::atlas::Atlas;
 use crate::canvas::{Bake, Edge, Gradient, Pixels, Rect, Shape, Spread, bounds};
 use crate::fonts::Fonts;
 use crate::tree::{Kind, Node, along, finite, udim, vec2};
-use panggung_core::glam::{Affine2, Vec2, Vec3, Vec4};
-use panggung_core::{AssetKey, Assets, Color3, Dom, Id, ImageData, UDim, UiQuad, Value};
 use std::collections::HashMap;
 use std::sync::Arc;
+use voidcam_core::glam::{Affine2, Vec2, Vec3, Vec4};
+use voidcam_core::{AssetKey, Assets, Color3, Dom, Id, ImageData, UDim, UiQuad, Value};
 
 /// The longest side of a baked image.
 const MAX_BAKE: f32 = 4096.0;

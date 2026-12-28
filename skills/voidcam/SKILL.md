@@ -1,25 +1,25 @@
 ---
-name: panggung
-description: Make Roblox-style 3D animated videos from a Luau script without Roblox Studio, and record them to MP4. Use when the user asks for a Roblox-style video, animation, cutscene, trailer, intro, or scene, or mentions panggung.
+name: voidcam
+description: Make Roblox-style 3D animated videos headless from a Luau script and record them to MP4 with voidcam. Use when the user asks for a Roblox-style or blocky 3D video, animation, cutscene, trailer, intro, or scene, or mentions voidcam.
 ---
 
-# panggung
+# voidcam
 
-`panggung` plays `main.luau` with a Roblox-style API (Instance, CFrame, TweenService, ParticleEmitter, Lighting, ScreenGui) plus its
+`voidcam` plays `main.luau` with a Roblox-style API (Instance, CFrame, TweenService, ParticleEmitter, Lighting, ScreenGui) plus its
 own tools (`Stage`, `Timeline`, `Mesh`, `Synth`), and records the result. A scene starts truly empty.
 
 Do not guess the API from what you remember about Roblox. The reference is inside the tool itself and matches its code.
 
 ## Steps
-1. Read `panggung docs start` and `panggung docs limits`. Read other topics when you need them (`panggung docs` lists them).
+1. Read `voidcam docs start` and `voidcam docs limits`. Read other topics when you need them (`voidcam docs` lists them).
 2. Write a shot list first: for each shot, how many seconds, what is visible, what moves, where the camera is, and its sound.
-3. `panggung new <folder>`, then write `main.luau`. Split large parts into other modules with `require`.
+3. `voidcam new <folder>`, then write `main.luau`. Split large parts into other modules with `require`.
 4. Work in this order: layout and camera, light, motion, effects, text, sound.
-5. `panggung check main.luau --json`. Fix all `errors`. For each entry in `problems`, fix it or make sure it is intended.
-6. `panggung shot main.luau --time <seconds> ... -o check.png` at the start, middle, and end of each shot, then **look at the images**.
-7. Repeat 4 to 6 until the images match the plan, and only then `panggung record main.luau -o video.mp4`.
+5. `voidcam check main.luau --json`. Fix all `errors`. For each entry in `problems`, fix it or make sure it is intended.
+6. `voidcam shot main.luau --time <seconds> ... -o check.png` at the start, middle, and end of each shot, then **look at the images**.
+7. Repeat 4 to 6 until the images match the plan, and only then `voidcam record main.luau -o video.mp4`.
 
-If the `panggung` MCP tools are available, use `docs` `write_file` `check` `shot` `record`; `shot` returns the images directly.
+If the `voidcam` MCP tools are available, use `docs` `write_file` `check` `shot` `record`; `shot` returns the images directly.
 
 ## Common mistakes
 - `Instance.new("Part")` falls. Set `Anchored = true` on everything that must not fall.

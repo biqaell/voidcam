@@ -10,13 +10,13 @@ use crate::ribbon::{Points, Ribbons};
 use crate::space::{Warnings, is_part, is_solid_model, size, workspace, world};
 use material::Textures;
 use mesh::Meshes;
-use panggung_core::glam::{Vec2, Vec3, Vec4};
-use panggung_core::{
+use std::collections::HashMap;
+use std::sync::Arc;
+use voidcam_core::glam::{Vec2, Vec3, Vec4};
+use voidcam_core::{
     AssetKey, Assets, Color3, Dom, Draw, Environment, FrameScene, Id, ImageData, Light, Material,
     Ribbon, Sprite, SpriteBatch,
 };
-use std::collections::HashMap;
-use std::sync::Arc;
 
 #[derive(Default)]
 pub struct Extractor {

@@ -1,7 +1,7 @@
 use super::*;
-use panggung_core::glam::{Affine3A, Vec4};
-use panggung_core::{Color3, ColorKey, EnumItem, ImageData, NumberKey, UDim, UDim2, Value};
 use std::sync::Arc;
+use voidcam_core::glam::{Affine3A, Vec4};
+use voidcam_core::{Color3, ColorKey, EnumItem, ImageData, NumberKey, UDim, UDim2, Value};
 
 struct Stage {
     dom: Dom,

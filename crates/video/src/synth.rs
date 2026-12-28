@@ -3,9 +3,9 @@
 //! kHz 16-bit stereo WAV that can be used as a `SoundCue`. The same input always gives the same
 //! result.
 use crate::ffmpeg::Temp;
-use panggung_core::{Error, Result};
 use std::f32::consts::{FRAC_PI_4, PI, SQRT_2, TAU};
 use std::path::Path;
+use voidcam_core::{Error, Result};
 
 pub const RATE: u32 = 48000;
 const RATE_F: f32 = RATE as f32;
@@ -505,8 +505,7 @@ mod tests {
         assert_eq!(bytes[40..44], 8u32.to_le_bytes());
         assert_eq!(bytes[44..48], [0xff, 0x7f, 0x01, 0x80]);
 
-        let path =
-            std::env::temp_dir().join(format!("panggung sound é {}.wav", std::process::id()));
+        let path = std::env::temp_dir().join(format!("voidcam sound é {}.wav", std::process::id()));
         let short = Layer {
             duration: 0.01,
             ..Layer::default()

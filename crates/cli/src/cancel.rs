@@ -1,8 +1,8 @@
 //! Shared cancellation for Ctrl+C and MCP. Work stops at the next frame boundary, so `Recorder` is
 //! dropped cleanly: ffmpeg stops and its temporary files are removed.
 
-use panggung_core::{Error, Result};
 use std::sync::atomic::{AtomicBool, Ordering};
+use voidcam_core::{Error, Result};
 
 static ASKED: AtomicBool = AtomicBool::new(false);
 

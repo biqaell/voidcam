@@ -2,10 +2,10 @@
 
 use crate::joints::ends;
 use crate::space::{Warnings, turn};
-use panggung_core::glam::{Affine3A, Quat, Vec3, Vec4};
-use panggung_core::{Assets, Channel, Clip, ClipTrack, Dom, Id, Value};
 use std::collections::HashMap;
 use std::sync::Arc;
+use voidcam_core::glam::{Affine3A, Quat, Vec3, Vec4};
+use voidcam_core::{Assets, Channel, Clip, ClipTrack, Dom, Id, Value};
 
 /// A `Transform` that `sim` filled in. The script's own value is restored before the next frame, so
 /// a clip that stops or an IK that is turned off does not leave its last pose behind.

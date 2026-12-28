@@ -4,8 +4,8 @@ use super::Source;
 use crate::{Warnings, picture, props::enum_value};
 use gltf::material::AlphaMode;
 use gltf::texture::WrappingMode;
-use panggung_core::glam::{Affine2, Mat2, Vec2, Vec3};
-use panggung_core::{AssetKey, Assets, Color3, Dom, Error, Id, ImageData, Result, Value, Vertex};
+use voidcam_core::glam::{Affine2, Mat2, Vec2, Vec3};
+use voidcam_core::{AssetKey, Assets, Color3, Dom, Error, Id, ImageData, Result, Value, Vertex};
 
 /// The UV set and its transform. A mesh stores only one set, so the main texture decides.
 pub fn uv(source: &Source, m: &gltf::Material, warn: &mut Warnings) -> (u32, Affine2) {

@@ -3,9 +3,9 @@
 
 use crate::mesh::{Corner, EditMesh, Face, Point, positive, room};
 use crate::tri;
-use panggung_core::glam::{DVec2, DVec3, Vec2};
-use panggung_core::{Error, Result};
 use std::collections::HashMap;
+use voidcam_core::glam::{DVec2, DVec3, Vec2};
+use voidcam_core::{Error, Result};
 
 const MAX_CELLS: f64 = 8_000_000.0;
 

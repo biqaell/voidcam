@@ -1,7 +1,5 @@
 //! Translates property names and values between Roblox files and `Dom`.
 
-use panggung_core::glam::{Affine3A, Mat3, Vec2, Vec3};
-use panggung_core::{Color3, ColorKey, EnumItem, Id, NumberKey, UDim, UDim2, Value};
 use rbx_reflection::{
     DataType, PropertyDescriptor, PropertyKind, PropertyMigration, PropertySerialization,
     ReflectionDatabase,
@@ -9,9 +7,11 @@ use rbx_reflection::{
 use rbx_types::{self as rt, Variant, VariantType};
 use std::collections::HashMap;
 use std::sync::OnceLock;
+use voidcam_core::glam::{Affine3A, Mat3, Vec2, Vec3};
+use voidcam_core::{Color3, ColorKey, EnumItem, Id, NumberKey, UDim, UDim2, Value};
 
 /// Attribute prefix for properties Roblox cannot store.
-pub const PREFIX: &str = "Panggung_";
+pub const PREFIX: &str = "Voidcam_";
 
 pub type Property = PropertyDescriptor<'static>;
 

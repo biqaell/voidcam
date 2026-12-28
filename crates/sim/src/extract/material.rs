@@ -1,10 +1,10 @@
 //! Roblox materials, textures, and SurfaceAppearance -> the renderer's `Material`.
 
 use crate::space::Warnings;
-use panggung_core::glam::Vec3;
-use panggung_core::{AssetKey, Assets, Color3, Dom, Id, ImageData, Material, Pattern, Value};
 use std::collections::HashMap;
 use std::sync::Arc;
+use voidcam_core::glam::Vec3;
+use voidcam_core::{AssetKey, Assets, Color3, Dom, Id, ImageData, Material, Pattern, Value};
 
 pub const GRAY: Color3 = Color3::new(163.0 / 255.0, 162.0 / 255.0, 165.0 / 255.0);
 /// Neon brightness in linear light: enough to trigger bloom without losing its color.
@@ -332,7 +332,7 @@ impl Textures {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use panggung_core::EnumItem;
+    use voidcam_core::EnumItem;
 
     #[test]
     fn studio_defaults_do_not_glow() {

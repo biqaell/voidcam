@@ -4,9 +4,9 @@ use super::scene::{Nodes, rename, solid};
 use super::{MAX_COUNT, Source, rotation};
 use crate::Warnings;
 use gltf::animation::{Interpolation, Property};
-use panggung_core::glam::Vec4;
-use panggung_core::{AssetKey, Assets, Channel, Clip, ClipTrack, Dom, Error, Id, Result, Value};
 use std::collections::{BTreeSet, HashSet};
+use voidcam_core::glam::Vec4;
+use voidcam_core::{AssetKey, Assets, Channel, Clip, ClipTrack, Dom, Error, Id, Result, Value};
 
 /// Sampling density of CUBICSPLINE curves.
 const SAMPLES_PER_SECOND: f32 = 60.0;

@@ -1,9 +1,9 @@
 //! Project file paths and loading of the assets that properties mention.
 
 use crate::{State, fail};
-use panggung_core::{AssetKey, Value, is_data_map};
 use std::collections::HashSet;
 use std::path::{Component, Path, PathBuf};
+use voidcam_core::{AssetKey, Value, is_data_map};
 
 pub fn is_online(text: &str) -> bool {
     text.contains("://")
@@ -128,7 +128,7 @@ impl State {
             _ => {
                 let path = self.resolve_file(text)?;
                 let assets = &mut self.shared.borrow_mut().assets;
-                let key = panggung_io::load_image(&path, !data, assets).map_err(fail)?;
+                let key = voidcam_io::load_image(&path, !data, assets).map_err(fail)?;
                 if let Some(image) = assets.images.get(&key).cloned() {
                     assets.images.insert(AssetKey::from(shown), image);
                 }

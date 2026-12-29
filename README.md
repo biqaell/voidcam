@@ -16,18 +16,19 @@ Write a scene in Luau and record it straight to MP4. Fully headless, no Roblox S
 
 *This whole video is [one Luau file](examples/manta/main.luau): no models, no textures, no sound files. [Watch all 29 seconds with sound](docs/demo.mp4).*
 
+**[Install](#install)** · **[Try it](#try-it)** · **[Use it with an AI agent](#use-it-with-an-ai-agent)** · **[Speed](#speed)** · **[Commands](#commands)**
+
 </div>
 
 ## Why voidcam
-- **Don't render. Just record.** The GPU draws every frame the way a game does, so there is no slow offline render. On a 2016 laptop chip
-  with integrated graphics, simple scenes record in about real time and the heavy 29-second demo above takes 70 seconds.
-- **Runs on modest hardware.** No dedicated GPU needed. About 260 MB of RAM, plus ffmpeg.
+- **Don't render. Just record.** The GPU draws every frame the way a game does, so there is no slow offline render. On a 2016 laptop,
+  simple scenes record in about real time.
+- **Runs on modest hardware.** Integrated graphics are enough, and simple scenes use about 260 MB of RAM.
 - **One 21 MB program.** No editor to install. The only extra is ffmpeg.
 - **Made for the agent loop.** An AI agent writes the scene, `check`s it, looks at the frames from `shot`, fixes it, and records. The API
   reference is inside the program, and there is an MCP server.
 - **Never drops a frame.** Time is virtual: a slower computer takes longer, but the video stays smooth.
-- **An API many people know.** Parts, CFrames, tweens, particles, and Motor6D rigs work like in Roblox. On top of that come keyframe
-  curves, polygon modeling, GLB import, rigid-body physics, and synthesized sound.
+- **An API many people know.** Parts, CFrames, tweens, particles, and Motor6D rigs work like in Roblox.
 
 ## Hours become minutes
 Path tracing a stylized film on a modest computer means leaving it on overnight, then finding the mistake in the morning. voidcam draws
@@ -45,6 +46,22 @@ four minutes, with three recordings running side by side. Spot a mistake, fix it
 
 Cycles is still the better choice when light, reflections, and shadows must be physically accurate. voidcam is for stylized scenes, where
 that accuracy rarely pays for the wait.
+
+## What you can make
+<img src="docs/grove.jpg" alt="Giant glowing mushrooms on a grassy island at night, casting colored cones of light, with a full moon behind them and their reflections in still water">
+
+*[This grove](examples/grove/main.luau) is code too: every mushroom, hill, and blade of grass is modeled in the script. Lamp shadows, light
+beams, and reflections included, its six seconds record in nine on the same 2016 laptop.*
+
+| | |
+|---|---|
+| **Build** | Parts, polygon modeling, booleans, sweeps, and lofts, or import a GLB or Roblox model |
+| **Move** | Keyframe curves, tweens, skeletons, inverse kinematics, and rigid-body physics |
+| **Light** | Sun and sky, lamps with shadows, light beams, fog, bloom, and depth of field |
+| **Finish** | Particles, trails, text and GUI, and motion blur that a script can turn up only for the fast shots |
+| **Hear** | Your own sound files, or effects synthesized from code |
+
+Every topic is documented inside the program: `voidcam docs`.
 
 ## Install
 **Windows**, in PowerShell:
@@ -86,7 +103,8 @@ spin:Play()
 
 workspace.CurrentCamera.CFrame = CFrame.lookAt(Vector3.new(6, 6, 10), Vector3.new(0, 2, 0))
 ```
-Start with `voidcam docs start`, or play with the [small example](examples/void/main.luau) or the [demo above](examples/manta/main.luau).
+Start with `voidcam docs start`, or open an example: [small](examples/void/main.luau),
+[mushroom grove](examples/grove/main.luau), or [the demo above](examples/manta/main.luau).
 
 ## Use it with an AI agent
 Replace the path with your video project folder. The MCP tools only read and write inside that folder.
@@ -123,6 +141,7 @@ The slowest of several runs, measured on an Intel i5-7200U (2016) with integrate
 | Two skinned meshes bending on a plain floor | 3 s | 1.7 s |
 
 Motion blur multiplies the work: `--motion-blur 8` draws every frame eight times, so expect a multiple of these times.
+Set `Stage.MotionBlur` in the scene to spend that only on the shots that need it.
 
 ## Commands
 | Command | Purpose |

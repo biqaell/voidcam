@@ -29,6 +29,23 @@ Write a scene in Luau and record it straight to MP4. Fully headless, no Roblox S
 - **An API many people know.** Parts, CFrames, tweens, particles, and Motor6D rigs work like in Roblox. On top of that come keyframe
   curves, polygon modeling, GLB import, rigid-body physics, and synthesized sound.
 
+## Hours become minutes
+Path tracing a stylized film on a modest computer means leaving it on overnight, then finding the mistake in the morning. voidcam draws
+like a game instead:
+
+| 1080x1920, four CPU cores, no GPU | Time per frame | 90 seconds at 30 fps (calculated) |
+|---|---|---|
+| Blender Cycles, 10 samples, a simple scene of blocks | 27 s | about 20 hours |
+| voidcam, a character of 630,000 triangles | 1.07 s | about 50 minutes |
+
+That is about 25 times faster per frame. The two scenes are not the same, so read it as a rough guide, not a benchmark.
+
+What you feel most is the second try. On a 2016 laptop with integrated graphics, a 360x640 preview of a whole 94-second film takes about
+four minutes, with three recordings running side by side. Spot a mistake, fix it, and watch it again before the coffee is cold.
+
+Cycles is still the better choice when light, reflections, and shadows must be physically accurate. voidcam is for stylized scenes, where
+that accuracy rarely pays for the wait.
+
 ## Install
 **Windows**, in PowerShell:
 ```powershell

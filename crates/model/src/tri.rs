@@ -153,7 +153,7 @@ pub(crate) fn fill(loops: &[Vec<DVec2>]) -> Vec<Vec<(usize, usize)>> {
     };
     let at = |c: &(usize, usize)| loops[c.0][c.1];
     let mut out = vec![];
-    for outer in (0..loops.len()).filter(|i| depth[*i] % 2 == 0) {
+    for outer in (0..loops.len()).filter(|i| depth[*i].is_multiple_of(2)) {
         let mut holes: Vec<usize> = (0..loops.len())
             .filter(|h| depth[*h] == depth[outer] + 1 && contains(&loops[outer], &loops[*h]))
             .collect();

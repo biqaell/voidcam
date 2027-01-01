@@ -387,9 +387,53 @@ fn everyday_roblox_code() {
             assert(not ok and string.find(e, text, 1, true), tostring(e))
         end
         fails("PhysicalProperties is not supported yet", function() return PhysicalProperties.new(1, 1, 1) end)
-        fails("RaycastParams is not supported yet", function() return RaycastParams.new() end)
-        fails("workspace:Raycast is not supported yet", function() workspace:Raycast(Vector3.zero, Vector3.one) end)
         "#,
     );
     assert!(out.len() == 1 && out[0].contains("LocalPlayer"), "{out:?}");
+}
+
+#[test]
+fn raycast() {
+    pass(
+        r#"
+        local group = Instance.new("Model", workspace)
+        local a = Instance.new("Part", group)
+        local b = Instance.new("Part", workspace)
+        a.Size, b.Size = Vector3.new(2, 8, 2), Vector3.one * 2
+        a.CFrame = CFrame.new(5, 0, 0) * CFrame.Angles(0, 0, math.pi/4)
+        a.Material = Enum.Material.Metal
+        b.Position = Vector3.new(10, 0, 0)
+        local function cast(length, params)
+            return workspace:Raycast(Vector3.zero, Vector3.xAxis * length, params)
+        end
+        assert(not cast(0) and not cast(-10) and not cast(3))
+        local hit = cast(10)
+        assert(typeof(hit) == "RaycastResult" and hit.Instance == a and hit.Material == a.Material)
+        assert(math.abs(hit.Distance - (5 - math.sqrt(2))) < 1e-5)
+        assert((hit.Position - Vector3.xAxis * hit.Distance).Magnitude < 1e-5)
+        assert((hit.Normal - Vector3.new(-1,-1,0).Unit).Magnitude < 1e-5)
+        local p = RaycastParams.new()
+        assert(typeof(p) == "RaycastParams" and p.FilterType == Enum.RaycastFilterType.Exclude)
+        p.FilterDescendantsInstances = { group }
+        assert(cast(9,p).Instance == b and cast(9,p).Material == b.Material)
+        p:AddToFilter(b)
+        assert(not cast(20,p) and #p.FilterDescendantsInstances == 2)
+        p.FilterType = Enum.RaycastFilterType.Include
+        p.FilterDescendantsInstances = {}
+        assert(not cast(20,p))
+        p:AddToFilter({group})
+        assert(cast(20,p).Instance == a)
+        a.CanCollide = false
+        assert(cast(20,p).Instance == a)
+        p.RespectCanCollide = true
+        assert(not cast(20,p))
+        a.CanQuery = false
+        assert(cast(20).Instance == b)
+        a.CanQuery = true
+        a.Position = Vector3.new(0, 0, 0)
+        assert(cast(20).Instance == b and hit.Material == Enum.Material.Metal)
+        b.Parent = nil
+        assert(not cast(20))
+        "#,
+    );
 }

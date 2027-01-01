@@ -10,6 +10,7 @@ mod errors;
 mod instance;
 mod mesh;
 mod meta;
+mod raycast;
 mod scale;
 mod sched;
 mod sound;
@@ -332,6 +333,7 @@ impl Runtime {
         cframe::install(&lua)?;
         ease::install(&lua, &r)?;
         tree::install(&lua, &r)?;
+        raycast::install(&lua, &r)?;
         virtuals::install(&lua, &r)?;
         sched::install(&lua, &r)?;
         anim::install(&lua, &r)?;

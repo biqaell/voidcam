@@ -17,6 +17,9 @@ These do not exist in Roblox; they work on any part and on `SurfaceAppearance` (
 | `DoubleSided` | Draw both sides of a surface |
 | `Unlit` | The plain color, unaffected by light |
 
+`Roughness` below 0.35 mirrors the scene when `Lighting` has the `Reflections` attribute (topic `lighting`); without it, only the
+sky. A puddle: a thin dark part with `Roughness = 0.05`.
+
 `EmissiveStrength` without `Emissive` emits the surface's own color. On `SurfaceAppearance`, the official Roblox properties are
 read too: `EmissiveMaskContent` (an image; only its bright areas emit) and `EmissiveTint` (multiplied with the surface color).
 The defaults from Studio (strength 1, white tint, no mask) do not emit.

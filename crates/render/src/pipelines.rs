@@ -1,7 +1,7 @@
 //! The scene pipelines, created when first needed so that startup is fast.
 use crate::assets::{GpuVertex, VERTEX};
 use crate::frame::{Cull, FrameUniform, GpuSprite, GpuUi, RIBBON, RibbonVertex, SPRITE, UI};
-use crate::gpu::{Gpu, depth_texture};
+use crate::gpu::{FLOAT_TEXTURE, Gpu, SAMPLER, depth_texture};
 use crate::shaders;
 use std::collections::HashMap;
 use std::mem::size_of;
@@ -16,16 +16,37 @@ const PREMULTIPLIED: wgpu::BlendState = wgpu::BlendState::PREMULTIPLIED_ALPHA_BL
 /// data.
 const ORDER: [wgpu::VertexAttribute; 1] = wgpu::vertex_attr_array![6 => Uint32];
 
+/// Optional parts of the surface shader; see the switches at the top of mesh.wgsl.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
+pub struct Extra {
+    pub lamp_shadows: bool,
+    pub occlusion: bool,
+    pub reflections: bool,
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Kind {
     Mesh {
         cull: Cull,
         blended: bool,
         pattern: bool,
+        extra: Extra,
     },
     Shadow {
         cutout: bool,
     },
+    /// Reversed depth only: lamp shadow maps and the half-size scene depth.
+    Depth {
+        cull: Cull,
+        cutout: bool,
+    },
+    /// Screen reflections added to opaque smooth surfaces.
+    Gloss {
+        cull: Cull,
+        pattern: bool,
+        occlusion: bool,
+    },
+    Beam,
     Mask,
     Sky,
     Sprite,
@@ -47,10 +68,11 @@ type Spec<'a> = (
 pub struct Pipelines {
     samples: u32,
     pub frame: wgpu::BindGroupLayout,
-    pub shadow: wgpu::BindGroupLayout,
+    /// Everything a surface reads besides its own material: shadow maps and screen data.
+    pub scene: wgpu::BindGroupLayout,
     pub depth: wgpu::BindGroupLayout,
     material: wgpu::BindGroupLayout,
-    mesh: wgpu::ShaderModule,
+    meshes: HashMap<Extra, wgpu::ShaderModule>,
     modules: HashMap<&'static str, wgpu::ShaderModule>,
     made: HashMap<Kind, wgpu::RenderPipeline>,
 }
@@ -68,6 +90,12 @@ impl Pipelines {
             has_dynamic_offset: true,
             min_binding_size: wgpu::BufferSize::new(size_of::<FrameUniform>() as u64),
         };
+        let shadow_maps = wgpu::BindingType::Texture {
+            sample_type: wgpu::TextureSampleType::Depth,
+            view_dimension: wgpu::TextureViewDimension::D2Array,
+            multisampled: false,
+        };
+        let comparison = wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Comparison);
         Self {
             samples,
             frame: gpu.layout(
@@ -80,26 +108,22 @@ impl Pipelines {
                     (S::FRAGMENT, storage),
                 ],
             ),
-            shadow: gpu.layout(
-                "shadow",
+            scene: gpu.layout(
+                "shadows and screen",
                 &[
-                    (
-                        S::FRAGMENT,
-                        wgpu::BindingType::Texture {
-                            sample_type: wgpu::TextureSampleType::Depth,
-                            view_dimension: wgpu::TextureViewDimension::D2Array,
-                            multisampled: false,
-                        },
-                    ),
-                    (
-                        S::FRAGMENT,
-                        wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Comparison),
-                    ),
+                    (S::FRAGMENT, shadow_maps),
+                    (S::FRAGMENT, comparison),
+                    (S::FRAGMENT, shadow_maps),
+                    (S::FRAGMENT, comparison),
+                    (S::FRAGMENT, FLOAT_TEXTURE),
+                    (S::FRAGMENT, depth_texture(false)),
+                    (S::FRAGMENT, FLOAT_TEXTURE),
+                    (S::FRAGMENT, SAMPLER),
                 ],
             ),
             depth: gpu.layout("depth", &[(S::FRAGMENT, depth_texture(samples > 1))]),
             material: material.clone(),
-            mesh: gpu.shader("mesh", shaders::MESH.into()),
+            meshes: HashMap::new(),
             modules: HashMap::new(),
             made: HashMap::new(),
         }
@@ -166,9 +190,29 @@ impl Pipelines {
         let ui = [ldr(Some(wgpu::BlendState::ALPHA_BLENDING))];
 
         let mut groups = vec![&self.frame, &self.material];
-        let multisampled = self.samples > 1;
+        let samples = self.samples;
+        let multisampled = samples > 1;
+        let extra = match kind {
+            Kind::Mesh { extra, .. } => extra,
+            Kind::Gloss { occlusion, .. } => Extra {
+                occlusion,
+                ..Default::default()
+            },
+            _ => Extra::default(),
+        };
         let module = match kind {
-            Kind::Mesh { .. } | Kind::Shadow { .. } | Kind::Mask => &self.mesh,
+            Kind::Mesh { .. }
+            | Kind::Gloss { .. }
+            | Kind::Shadow { .. }
+            | Kind::Depth { .. }
+            | Kind::Mask => self
+                .meshes
+                .entry(extra)
+                .or_insert_with(|| gpu.shader("mesh", shaders::mesh(extra))),
+            Kind::Beam => self
+                .modules
+                .entry("beam")
+                .or_insert_with(|| gpu.shader("beam", shaders::beam(samples))),
             Kind::Sky => self
                 .modules
                 .entry("sky")
@@ -189,8 +233,9 @@ impl Pipelines {
                 cull,
                 blended,
                 pattern,
+                ..
             } => {
-                groups.push(&self.shadow);
+                groups.push(&self.scene);
                 let targets = if blended { &blend } else { &opaque };
                 let fragment = if pattern { "fs_pattern" } else { "fs_main" };
                 (
@@ -213,6 +258,44 @@ impl Pipelines {
                     list,
                     Cull::None,
                     Some(true),
+                )
+            }
+            Kind::Depth { cull, cutout } => (
+                "vs_depth",
+                cutout.then_some("fs_shadow"),
+                &mesh_buffers,
+                &[],
+                list,
+                cull,
+                Some(true),
+            ),
+            Kind::Gloss { cull, pattern, .. } => {
+                groups.push(&self.scene);
+                let fragment = if pattern {
+                    "fs_gloss_pattern"
+                } else {
+                    "fs_gloss"
+                };
+                (
+                    "vs_main",
+                    Some(fragment),
+                    &mesh_buffers,
+                    &blend,
+                    list,
+                    cull,
+                    Some(false),
+                )
+            }
+            Kind::Beam => {
+                groups = vec![&self.frame, &self.depth, &self.scene];
+                (
+                    "vs_beam",
+                    Some("fs_beam"),
+                    &[],
+                    &blend,
+                    list,
+                    Cull::None,
+                    Some(false),
                 )
             }
             Kind::Mask => (
@@ -271,7 +354,7 @@ impl Pipelines {
             ),
         };
         let is_shadow = matches!(kind, Kind::Shadow { .. });
-        let on_scene = depth.is_some() && !is_shadow;
+        let on_scene = depth.is_some() && !is_shadow && !matches!(kind, Kind::Depth { .. });
         gpu.device
             .create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some(vertex),

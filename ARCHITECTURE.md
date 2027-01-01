@@ -139,6 +139,9 @@ pub mod synth;                                                            // sou
 ### Light and color in `FrameScene`
 - All colors are linear, alpha is not premultiplied. `sun_color` is divided by pi in the shader (3 = roughly full white); `Light.color` and `ambient` are not.
 - `rotation` is in radians, positive clockwise. `uv` = top left corner + size. `Sprite.stretch` is a direction only. Normal maps are OpenGL style.
+- Lamp shadows, ambient occlusion, reflections, and beams are off by default and must then leave every pixel unchanged: `render`
+  compiles them into a separate shader variant (`Extra`) and creates their textures on first use. Lamp maps and the half-size
+  depth use reversed depth; the sun's shadow maps do not.
 - NaN in the camera, objects, lights, particles, ribbons, or UI is an error in `draw`.
 
 ### Sound and files

@@ -1,18 +1,18 @@
 # What does not exist yet, and what to use instead
 
-Read this before planning a scene. Most entries in the table give a warning or an error in `check`. Lamp shadows are only
-warned about by `shot` and `record`, and reflections are not warned about at all.
+Read this before planning a scene. Most entries in the table give a warning or an error in `check`. Lamps
+that get no shadow because there are too many are only warned about by `shot` and `record`.
 
 | Not available yet | Instead |
 |---|---|
 | `rbxassetid://`, downloads of any kind | Save the file in the project folder |
 | Automatic rigging, built-in characters | A rigged GLB, or your own Motor6D/Bone |
 | `UnionOperation`, `Terrain` | `Mesh:Boolean`, `Mesh.Plane` + `Displace` |
-| Shadows from point lights and spotlights | The sun (`Lighting`) for the main shadow |
-| Mirror reflections, cubemaps, ambient occlusion | `Metalness` reflects only the sky |
+| Shadows from `SurfaceLight` | `SpotLight` or `PointLight` with `Shadows = true` (topic `lighting`) |
+| Cubemaps, reflections of things outside the picture | The `Reflections` attribute mirrors what is on screen (topic `lighting`); the rest shows the sky |
 | Skybox images, clouds, sun rays | Gradient sky, `Atmosphere`, particles, a large `Unlit` mesh |
 | Hinges, springs, ropes, `BodyMover` | `Timeline`, Motor6D, `AssemblyLinearVelocity` |
-| `Raycast`, `Touched`, `GetPartsInPart` | Compute it from `CFrame` and `Size` |
+| `Touched`, `GetPartsInPart` | Compute it from `CFrame` and `Size` |
 | Clothing (`Shirt`, `Pants`), `Explosion`, `Clouds`, adornments | Your own textures, particles |
 | `SurfaceGui`, `ViewportFrame`, `VideoFrame` | `Decal`, `Texture`, `BillboardGui` |
 | 3D sound and `SoundEffect` | Set `Volume` yourself; `Reverb` in `Synth` |
@@ -32,6 +32,15 @@ No effect, and no warning at all:
 - The order of `for` over a table keyed by Instance changes on every run (topic `language`).
 - `BillboardGui.LightInfluence` and `Brightness`; `IgnoreGuiInset`; `Frame.Style`.
 - Emoji are shown in a single color.
+
+Lamp shadows, ambient occlusion, reflections, and beams (all off by default, topic `lighting`):
+- 24 shadow maps per frame: a SpotLight uses 1, a PointLight or a SpotLight wider than 120 degrees uses 6. The strongest lamps
+  near the camera win; the others give a warning. Particles are lit without lamp shadows, and glass below half opacity casts none.
+- Ambient occlusion only sees what is on screen, reaches 1.4 studs, and darkens only ambient light, so it is weak where
+  lamps are strong.
+- Reflections contain only solid objects that are visible in the picture. Particles, glass, beams, the back of an object, and
+  anything outside the frame are missing and fall back to the sky.
+- Without a GPU, all four together make a frame take two to three times as long.
 
 Sensible sizes: tens of thousands of particles and several million triangles per frame will be slow on a laptop GPU.
 Transparent objects are sorted per object, so two see-through objects that pass through each other can look wrongly ordered.

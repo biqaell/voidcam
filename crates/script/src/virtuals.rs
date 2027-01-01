@@ -451,7 +451,7 @@ fn gui_rect(st: &State, dom: &Dom, id: Id) -> Option<(Vec2, Vec2)> {
     Some((origin + read("Position") - anchor * size, size))
 }
 
-fn model_parts(dom: &Dom, id: Id) -> Vec<Id> {
+pub(crate) fn model_parts(dom: &Dom, id: Id) -> Vec<Id> {
     dom.descendants(id)
         .into_iter()
         .filter(|d| meta::is_a(&dom.get(*d).class, "BasePart"))

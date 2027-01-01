@@ -13,7 +13,7 @@ collide, stack, roll, and bounce. Parts joined by a `Weld` or `WeldConstraint` m
 - A `MeshPart` collides as a box the size of `Size`. For hollow shapes, combine several invisible parts.
 
 Not available yet: hinges, springs, ropes, `AlignPosition`, `LinearVelocity`, `BodyVelocity` and their relatives (they give a
-warning), `Touched`, `workspace:Raycast`, collision groups, `CustomPhysicalProperties`.
+warning), `Touched`, collision groups, `CustomPhysicalProperties`.
 
 ```luau
 Stage.Duration = 1.5
@@ -38,3 +38,25 @@ ball.AssemblyLinearVelocity = Vector3.new(45, 8, 0)
 ```
 
 Objects that must land in an exact place are easier to control with `Timeline` than with physics.
+
+## Finding a surface
+
+```luau
+local params = RaycastParams.new()
+params.FilterType = Enum.RaycastFilterType.Exclude
+params.FilterDescendantsInstances = { actor }
+local hit = workspace:Raycast(actor:GetPivot().Position, Vector3.new(0, -50, 0), params)
+if hit then
+    print(hit.Instance, hit.Material, hit.Position, hit.Normal, hit.Distance)
+end
+```
+
+The direction vector sets the maximum distance in studs. The nearest entrance returns a
+`RaycastResult`. A miss or zero direction returns `nil`. Parts containing the origin are skipped.
+Each call checks current workspace BaseParts using oriented boxes from `CFrame` and `Size`,
+including for balls, cylinders, wedges and meshes. Terrain and collision groups are unsupported.
+
+The optional `RaycastParams.new()` defaults to excluding an empty list. `Include` keeps only
+listed instances and their descendants. `:AddToFilter(instanceOrList)` appends to the list.
+Queries use `CanQuery` by default. Set `RespectCanCollide = true` to use `CanCollide` instead.
+`IgnoreWater` is accepted and has no effect because terrain water is absent.

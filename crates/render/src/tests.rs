@@ -1,7 +1,7 @@
 //! The whole drawing path runs on the wgpu mock backend: every pipeline, bind group, and pass is
 //! validated by wgpu-core, but no pixels are computed and no GPU is used.
 use super::*;
-use voidcam_core::glam::{Mat4, Quat, Vec2, Vec3, Vec4};
+use voidcam_core::glam::{Mat4, Quat, Vec2, Vec3, Vec3Swizzles, Vec4};
 use voidcam_core::{
     AssetKey, Draw, ImageData, Light, Material, MeshData, Pattern, Ribbon, Sprite, SpriteBatch,
     UiQuad, Vertex,
@@ -109,6 +109,7 @@ fn everything() -> FrameScene {
         range: 12.0,
         cone: 0.7,
         shadows: true,
+        beam: 0.5,
     };
     let mut scene = FrameScene {
         draws: vec![
@@ -394,4 +395,275 @@ fn camera_cut_is_told_apart_from_fast_motion() {
         ..a
     };
     assert!(cut(&a, &turned));
+}
+
+fn lamp(position: Vec3, target: Vec3, cone: f32) -> Light {
+    Light {
+        position,
+        direction: (target - position).normalize(),
+        color: Vec3::ONE,
+        range: 30.0,
+        cone,
+        shadows: true,
+        beam: 0.0,
+    }
+}
+
+#[test]
+fn strongest_lamps_get_the_shadow_maps() {
+    let mut r = renderer(PLAIN);
+    let assets = assets();
+    let mut warnings = BTreeSet::new();
+    let mut b = Builder {
+        gpu: &r.gpu,
+        cache: &mut r.cache,
+        assets: &assets,
+        warnings: &mut warnings,
+    };
+    let at = Vec3::new(0.0, 5.0, 0.0);
+    let mut scene = FrameScene {
+        draws: vec![draw("datar", 0.0)],
+        ..Default::default()
+    };
+    // Four spotlights and two point lights always fit.
+    scene.lights = vec![lamp(at, Vec3::ZERO, 0.8); 4];
+    scene.lights.extend([lamp(at, Vec3::ZERO, -1.0); 2]);
+    let p = b.build(&scene, (64, 36)).unwrap();
+    assert_eq!(p.lamps.len(), 16);
+    assert_eq!(p.uniforms.len(), 1 + p.shadows.len() + 16);
+    assert!(b.warnings.is_empty());
+
+    scene.lights = vec![lamp(at, Vec3::ZERO, -1.0); 5];
+    scene.lights[0].color *= 0.1;
+    let p = b.build(&scene, (64, 36)).unwrap();
+    assert_eq!(p.lamps.len(), 24);
+    assert_eq!(p.lights[0].extra[0], 0.0, "the weakest one is dropped");
+    assert!(p.lights[1..].iter().all(|l| l.extra[0] < 0.0));
+    assert_eq!(b.warnings.len(), 1);
+
+    // Without a sun its cascades cost nothing, and the lamps keep theirs.
+    assert!(!p.shadows.is_empty());
+    scene.environment.sun_color = Vec3::ZERO;
+    let p = b.build(&scene, (64, 36)).unwrap();
+    assert_eq!((p.shadows.len(), p.lamps.len()), (0, 24));
+
+    scene.environment.shadows = false;
+    assert!(b.build(&scene, (64, 36)).unwrap().lamps.is_empty());
+}
+
+#[test]
+fn effects_are_off_by_default() {
+    let mut r = renderer(PLAIN);
+    let mut scene = everything();
+    for light in &mut scene.lights {
+        (light.shadows, light.beam) = (false, 0.0);
+    }
+    r.draw(&scene, &assets(), 1.0).unwrap();
+    assert!(r.targets.lamps.is_none() && r.targets.screen.is_none());
+}
+
+const SHOT: (u32, u32) = (96, 96);
+
+/// These check real pixels, so they need a Vulkan or DX12 device; lavapipe is enough.
+fn real(samples: Samples) -> Option<Renderer> {
+    match Gpu::new() {
+        Ok(gpu) => Some(Renderer::with_gpu(gpu, SHOT.0, SHOT.1, samples).unwrap()),
+        Err(e) => {
+            eprintln!("skipped: {e}");
+            None
+        }
+    }
+}
+
+/// A box of `size` centered on `at`, in the skinned mesh when `skinned`.
+fn block(at: Vec3, size: Vec3, skinned: bool) -> Draw {
+    let place = Mat4::from_translation(at) * Mat4::from_scale(size);
+    let mut d = draw(if skinned { "bone box" } else { "box" }, 0.0);
+    d.transform = place;
+    if skinned {
+        d.transform = Mat4::IDENTITY;
+        d.skin = Some(Arc::new(vec![place]));
+    }
+    d
+}
+
+/// A dark room seen from the front: only a floor.
+fn stage() -> (FrameScene, Assets) {
+    let mut assets = assets();
+    for (name, weights) in [("box", Vec4::ZERO), ("bone box", Vec4::X)] {
+        let mut mesh = MeshData {
+            min: Vec3::splat(-0.5),
+            max: Vec3::splat(0.5),
+            ..Default::default()
+        };
+        for axis in [Vec3::X, Vec3::Y, Vec3::Z] {
+            for normal in [axis, -axis] {
+                let (u, v) = (normal.zxy(), normal.zxy().cross(normal));
+                let first = mesh.vertices.len() as u32;
+                for (a, b) in [(-0.5, -0.5), (0.5, -0.5), (0.5, 0.5), (-0.5, 0.5)] {
+                    mesh.vertices.push(Vertex {
+                        position: normal * 0.5 + v * a + u * b,
+                        normal,
+                        color: Vec4::ONE,
+                        weights,
+                        ..Default::default()
+                    });
+                }
+                mesh.indices.extend([0, 1, 2, 0, 2, 3].map(|i| first + i));
+            }
+        }
+        assets.meshes.insert(name.into(), Arc::new(mesh));
+    }
+    let mut scene = FrameScene {
+        draws: vec![block(
+            Vec3::new(0.0, -0.5, 0.0),
+            Vec3::new(40.0, 1.0, 40.0),
+            false,
+        )],
+        ..Default::default()
+    };
+    scene.camera.position = Vec3::new(0.0, 9.0, 11.0);
+    scene.camera.rotation = Quat::from_rotation_x(-0.7);
+    scene.camera.fov = 1.0;
+    let env = &mut scene.environment;
+    env.sun_color = Vec3::ZERO;
+    env.ambient = Vec3::ZERO;
+    env.sky_top = Vec3::ZERO;
+    env.sky_horizon = Vec3::ZERO;
+    (scene, assets)
+}
+
+/// Mean brightness (0..255) of a small patch around a world point.
+fn seen(r: &mut Renderer, scene: &FrameScene, assets: &Assets, points: &[Vec3]) -> Vec<f32> {
+    r.draw(scene, assets, 1.0).unwrap();
+    let image = r.finish(Pixels::Rgba).unwrap();
+    let view = math::View::new(&scene.camera, 1.0).unwrap();
+    points
+        .iter()
+        .map(|p| {
+            let c = view.view_proj * p.extend(1.0);
+            let x = ((c.x / c.w * 0.5 + 0.5) * SHOT.0 as f32) as usize;
+            let y = ((0.5 - c.y / c.w * 0.5) * SHOT.1 as f32) as usize;
+            let mut sum = 0.0;
+            for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+                let at = ((y + dy) * SHOT.0 as usize + x + dx) * 4;
+                sum += image[at..at + 3].iter().map(|v| f32::from(*v)).sum::<f32>();
+            }
+            sum / 12.0
+        })
+        .collect()
+}
+
+#[test]
+fn lamps_cast_shadows_from_plain_and_skinned_bodies() {
+    let Some(mut r) = real(PLAIN) else { return };
+    let (mut scene, assets) = stage();
+    let (left, right) = (Vec3::new(-3.0, 0.0, 0.0), Vec3::new(3.0, 0.0, 0.0));
+    // Touches the pillar: a detached shadow would leave this spot lit.
+    let foot = Vec3::new(1.35, 0.0, 0.0);
+    for (cone, skinned) in [(0.7, false), (0.7, true), (-1.0, false), (-1.0, true)] {
+        scene.draws.truncate(1);
+        scene.draws.push(block(
+            Vec3::new(1.0, 1.5, 0.0),
+            Vec3::new(0.5, 3.0, 2.0),
+            skinned,
+        ));
+        scene.lights = vec![lamp(Vec3::new(-3.0, 4.0, 0.0), Vec3::ZERO, cone)];
+        let with = seen(&mut r, &scene, &assets, &[left, right, foot]);
+        assert!(with[1] < 3.0 && with[2] < 3.0, "{cone} {skinned}: {with:?}");
+        scene.lights[0].shadows = false;
+        let without = seen(&mut r, &scene, &assets, &[left, right, foot]);
+        assert!(without[1] > 40.0, "{cone} {skinned}: {without:?}");
+        assert!((with[0] - without[0]).abs() < 1.0, "acne on the lit floor");
+    }
+}
+
+#[test]
+fn occlusion_darkens_ambient_light_only() {
+    let Some(mut r) = real(PLAIN) else { return };
+    let (mut scene, assets) = stage();
+    scene
+        .draws
+        .push(block(Vec3::Y * 1.5, Vec3::new(4.0, 3.0, 2.0), false));
+    let points = [Vec3::new(0.0, 0.0, 1.2), Vec3::new(5.0, 0.0, 3.0)];
+    scene.environment.ambient = Vec3::splat(0.5);
+    let open = seen(&mut r, &scene, &assets, &points);
+    scene.environment.ambient_occlusion = 1.0;
+    let closed = seen(&mut r, &scene, &assets, &points);
+    assert!(closed[0] < open[0] * 0.9, "{open:?} {closed:?}");
+    assert!((closed[1] - open[1]).abs() < 2.0, "{open:?} {closed:?}");
+
+    // Direct light keeps its strength.
+    scene.environment.ambient = Vec3::ZERO;
+    scene.lights = vec![lamp(Vec3::new(0.0, 6.0, 6.0), Vec3::ZERO, 0.5)];
+    let direct = seen(&mut r, &scene, &assets, &points);
+    scene.environment.ambient_occlusion = 0.0;
+    assert_eq!(seen(&mut r, &scene, &assets, &points), direct);
+}
+
+#[test]
+fn smooth_floor_mirrors_a_glowing_box() {
+    for samples in [PLAIN, Samples { msaa: 4, ..PLAIN }] {
+        let Some(mut r) = real(samples) else { return };
+        let (mut scene, assets) = stage();
+        let mut glow = block(Vec3::new(0.0, 3.0, -2.0), Vec3::new(3.0, 2.0, 1.0), false);
+        glow.material.emissive = Vec3::splat(5.0);
+        scene.draws.push(glow);
+        scene.draws[0].material.roughness = 0.05;
+        // Where a ray from the camera bounces up into the box.
+        let spot = Vec3::new(0.0, 0.0, 1.7);
+        let dark = seen(&mut r, &scene, &assets, &[spot])[0];
+        scene.environment.reflections = 1.0;
+        let bright = seen(&mut r, &scene, &assets, &[spot])[0];
+        assert!(dark < 3.0 && bright > 40.0, "{dark} {bright}");
+        scene.draws[0].material.roughness = 0.6;
+        assert!(seen(&mut r, &scene, &assets, &[spot])[0] < 3.0);
+    }
+}
+
+#[test]
+fn beam_glows_in_the_air_and_stops_at_a_wall() {
+    for samples in [PLAIN, Samples { msaa: 4, ..PLAIN }] {
+        let Some(mut r) = real(samples) else { return };
+        let (mut scene, assets) = stage();
+        scene.draws.clear();
+        scene.lights = vec![lamp(
+            Vec3::new(-4.0, 2.0, 0.0),
+            Vec3::new(4.0, 2.0, 0.0),
+            0.9,
+        )];
+        let point = Vec3::new(2.0, 2.0, 0.0);
+        assert_eq!(seen(&mut r, &scene, &assets, &[point])[0], 0.0);
+        scene.lights[0].color = Vec3::splat(20.0);
+        scene.lights[0].beam = 1.0;
+        let open = seen(&mut r, &scene, &assets, &[point])[0];
+        scene.draws.push(block(
+            Vec3::new(-1.0, 2.0, 0.0),
+            Vec3::new(0.5, 8.0, 8.0),
+            false,
+        ));
+        let blocked = seen(&mut r, &scene, &assets, &[point])[0];
+        assert!(open > 40.0 && blocked < open * 0.1, "{open} {blocked}");
+    }
+}
+
+#[test]
+fn switching_effects_off_restores_the_exact_image() {
+    let Some(mut r) = real(PLAIN) else { return };
+    let (mut scene, assets) = stage();
+    scene.environment.ambient = Vec3::splat(0.4);
+    scene.draws[0].material.roughness = 0.1;
+    scene.draws.push(block(Vec3::Y, Vec3::ONE * 2.0, false));
+    let mut image = |scene: &FrameScene| {
+        r.draw(scene, &assets, 1.0).unwrap();
+        r.finish(Pixels::Rgba).unwrap().to_vec()
+    };
+    let before = image(&scene);
+    let mut rich = scene.clone();
+    rich.environment.ambient_occlusion = 1.0;
+    rich.environment.reflections = 1.0;
+    rich.lights = vec![lamp(Vec3::new(3.0, 5.0, 3.0), Vec3::ZERO, 0.7)];
+    rich.lights[0].beam = 1.0;
+    assert!(image(&rich) != before);
+    assert!(image(&scene) == before);
 }

@@ -18,6 +18,7 @@ struct Frame {
     sky_horizon: vec4f,
     fog: vec4f,            // w = density
     lights: vec4u,         // x = bit words per tile, y = number of lights
+    effects: vec4f,        // ambient occlusion, reflections
 }
 
 struct Instance {
@@ -39,6 +40,8 @@ struct Light {
     position: vec4f,       // w = range
     color: vec4f,          // w = cone cosine
     direction: vec4f,
+    // First shadow map + 1 (negative = six cube faces, 0 = none), tan of half its view, beam.
+    extra: vec4f,
 }
 
 @group(0) @binding(0) var<uniform> frame: Frame;

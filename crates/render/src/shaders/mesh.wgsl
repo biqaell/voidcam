@@ -2,16 +2,17 @@ const UNLIT = 1u;
 const NORMAL_MAP = 2u;
 const SKINNED = 4u;
 const MIRRORED = 8u;
-const SHADOW_SIZE = 2048.0;
-const SHADOW_FAR = 250.0;
+
+// Switched on by `shaders::mesh`; without them the shader pays nothing.
+const LAMP_SHADOWS = false;
+const OCCLUSION = false;
+const REFLECTIONS = false;
 
 @group(1) @binding(0) var material_sampler: sampler;
 @group(1) @binding(1) var color_map: texture_2d<f32>;
 @group(1) @binding(2) var normal_map: texture_2d<f32>;
 @group(1) @binding(3) var surface_map: texture_2d<f32>;
 @group(1) @binding(4) var emissive_map: texture_2d<f32>;
-@group(2) @binding(0) var shadow_map: texture_depth_2d_array;
-@group(2) @binding(1) var shadow_sampler: sampler_comparison;
 
 struct VertexIn {
     @location(0) position: vec3f,
@@ -110,56 +111,6 @@ struct Mask { @location(0) fill: vec4f, @location(1) outline: vec4f }
     return Mask(vec4f(encode_srgb(fill.rgb), fill.a), vec4f(encode_srgb(outline.rgb), 0.5 + 0.5 * outline.a));
 }
 
-fn compare(uv: vec2f, layer: i32, depth: f32) -> f32 {
-    return textureSampleCompareLevel(shadow_map, shadow_sampler, uv, layer, depth);
-}
-
-// 5x5 PCF with 9 bilinear reads (tent weights, Castano's method).
-fn cascade_shadow(layer: i32, position: vec3f, n: vec3f) -> f32 {
-    let texel = frame.shadow[2 + layer];
-    let l = frame.sun_direction.xyz;
-    let slope = 1.0 - saturate(dot(n, l));
-    let p = position + n * texel * (1.0 + 2.0 * slope) + l * texel * 0.5;
-    let c = frame.light_view_proj[layer] * vec4f(p, 1.0);
-    let uv = (c.xy * vec2f(0.5, -0.5) + 0.5) * SHADOW_SIZE;
-    let base = floor(uv + 0.5);
-    let s = uv + 0.5 - base;
-    let o = (base - 0.5) / SHADOW_SIZE;
-    let w0 = 4.0 - 3.0 * s;
-    let w2 = 1.0 + 3.0 * s;
-    let a = ((3.0 - 2.0 * s) / w0 - 2.0) / SHADOW_SIZE;
-    let b = ((3.0 + s) / 7.0) / SHADOW_SIZE;
-    let d = (s / w2 + 2.0) / SHADOW_SIZE;
-    let z = c.z;
-    var sum = w0.x * w0.y * compare(o + a, layer, z);
-    sum += 7.0 * w0.y * compare(o + vec2f(b.x, a.y), layer, z);
-    sum += w2.x * w0.y * compare(o + vec2f(d.x, a.y), layer, z);
-    sum += w0.x * 7.0 * compare(o + vec2f(a.x, b.y), layer, z);
-    sum += 49.0 * compare(o + b, layer, z);
-    sum += w2.x * 7.0 * compare(o + vec2f(d.x, b.y), layer, z);
-    sum += w0.x * w2.y * compare(o + vec2f(a.x, d.y), layer, z);
-    sum += 7.0 * w2.y * compare(o + vec2f(b.x, d.y), layer, z);
-    sum += w2.x * w2.y * compare(o + d, layer, z);
-    return sum / 144.0;
-}
-
-fn sun_shadow(position: vec3f, n: vec3f) -> f32 {
-    let count = i32(frame.sun_direction.w);
-    let depth = dot(position - frame.camera.xyz, frame.forward.xyz);
-    if count == 0 || depth >= frame.shadow[count - 1] { return 1.0; }
-    let layer = select(1, 0, depth < frame.shadow.x);
-    // The last tenth of each cascade is blended into the next so the boundary is not visible.
-    let blend = saturate((depth / frame.shadow[layer] - 0.9) * 10.0);
-    let here = cascade_shadow(layer, position, n);
-    let more = layer + 1 < count;
-    // The last cascade contains all remaining scene content; only the shadow distance limit is
-    // faded.
-    if blend <= 0.0 || (!more && frame.shadow[layer] < SHADOW_FAR) { return here; }
-    var next = 1.0;
-    if more { next = cascade_shadow(layer + 1, position, n); }
-    return mix(here, next, blend);
-}
-
 struct Surface { n: vec3f, v: vec3f, ndv: f32, diffuse: vec3f, f0: vec3f, roughness: f32 }
 struct Lit { diffuse: vec3f, specular: vec3f }
 
@@ -179,28 +130,143 @@ fn shade(s: Surface, l: vec3f) -> Lit {
 }
 
 // Karis's analytic approximation of the environment BRDF integral.
-fn environment(s: Surface) -> vec3f {
+fn environment_brdf(s: Surface) -> vec3f {
     let r = s.roughness * vec4f(-1.0, -0.0275, -0.572, 0.022) + vec4f(1.0, 0.0425, 1.04, -0.04);
     let k = min(r.x * r.x, exp2(-9.28 * s.ndv)) * r.x + r.y;
     let ab = vec2f(-1.04, 1.04) * k + r.zw;
+    return s.f0 * ab.x + ab.y;
+}
+
+fn sky_reflection(s: Surface) -> vec3f {
     let dir = reflect(-s.v, s.n);
     let blurred = mix(frame.sky_horizon.rgb * 0.6, frame.sky_top.rgb, s.n.y * 0.5 + 0.5);
-    let sky = mix(sky_gradient(dir.y), blurred, s.roughness * s.roughness);
-    return sky * (s.f0 * ab.x + ab.y);
+    return mix(sky_gradient(dir.y), blurred, s.roughness * s.roughness);
+}
+
+fn view_depth(p: vec3f) -> f32 { return dot(p - frame.camera.xyz, frame.forward.xyz); }
+
+// Reads the half-size occlusion only from texels on the same surface, so nothing bleeds over edges.
+fn ambient_occlusion(clip: vec4f, world: vec3f) -> f32 {
+    let depth = view_depth(world);
+    let last = vec2i(textureDimensions(occlusion_map)) - 1;
+    let at = clip.xy * 0.5 - 0.5;
+    let base = floor(at);
+    let f = at - base;
+    var sum = 1e-4;
+    var total = 1e-4;
+    for (var i = 0; i < 4; i++) {
+        let o = vec2i(i & 1, i >> 1u);
+        let texel = textureLoad(occlusion_map, clamp(vec2i(base) + o, vec2i(0), last), 0);
+        let near = mix(1.0 - f, f, vec2f(o));
+        let w = (near.x * near.y + 0.01) * saturate(1.0 - abs(texel.y - depth) / (0.05 * depth + 0.05));
+        sum += texel.x * w;
+        total += w;
+    }
+    return mix(1.0, sum / total, frame.effects.x);
+}
+
+// How far a ray (screen position and 1 / distance) is behind the surface seen there.
+fn mirror_gap(ray: vec3f) -> f32 {
+    let size = vec2f(textureDimensions(half_depth));
+    let pixel = vec2i((ray.xy * vec2f(0.5, -0.5) + 0.5) * size);
+    let z = textureLoad(half_depth, clamp(pixel, vec2i(0), vec2i(size) - 1), 0);
+    let near = frame.camera.w;
+    let far = frame.right.w;
+    let scene = far / (z * (far - near) / near + 1.0);
+    return 1.0 / ray.z - scene * 1.002 - 0.01;
+}
+
+const MIRROR_STEPS = 64;
+const MIRROR_REACH = 120.0;
+const MIRROR_ROUGH = 0.35;
+
+// What a smooth surface mirrors from the screen (rgb) and how much it can be trusted (w).
+fn mirrored(s: Surface, rough: f32, world: vec3f, pixel: vec2f) -> vec4f {
+    let near = frame.camera.w;
+    let r = reflect(-s.v, s.n);
+    let toward = dot(r, frame.forward.xyz);
+    // Reflections of what is behind the camera do not exist on the screen.
+    let trust = frame.effects.y * (1.0 - smoothstep(0.7 * MIRROR_ROUGH, MIRROR_ROUGH, rough)) * smoothstep(-0.7, -0.2, toward);
+    let start = world + s.n * 0.01 * (1.0 + 0.1 * view_depth(world));
+    var reach = MIRROR_REACH;
+    if toward < 0.0 { reach = min(reach, (view_depth(start) - 2.0 * near) / -toward); }
+    let c0 = frame.view_proj * vec4f(start, 1.0);
+    let c1 = frame.view_proj * vec4f(start + r * max(reach, 0.0), 1.0);
+    let origin = vec3f(c0.xy, 1.0) / c0.w;
+    let line = vec3f(c1.xy, 1.0) / c1.w - origin;
+    let border = (sign(line.xy) - origin.xy) / select(line.xy, vec2f(1e-9), abs(line.xy) < vec2f(1e-9));
+    let end = clamp(min(border.x, border.y), 0.0, 1.0);
+
+    let size = vec2f(textureDimensions(half_depth));
+    let length_px = length(line.xy * end * size) * 0.5;
+    let count = i32(clamp(length_px * 0.5, 0.0, f32(MIRROR_STEPS)));
+    // Fixed noise turns stripes from the large steps into fine grain, then refining removes it.
+    let noise = fract(52.9829189 * fract(dot(floor(pixel), vec2f(0.06711056, 0.00583715))));
+    var low = 0.0;
+    var high = 0.0;
+    var in_front = true;
+    var sure = 0.0;
+    for (var i = 0; i < count && trust > 0.0; i++) {
+        let next = end * (f32(i) + 0.3 + 0.7 * noise) / f32(count);
+        let front = mirror_gap(origin + line * next) <= 0.0;
+        if in_front && !front {
+            low = high;
+            var far_side = next;
+            for (var k = 0; k < 6; k++) {
+                let middle = 0.5 * (low + far_side);
+                if mirror_gap(origin + line * middle) > 0.0 { far_side = middle; } else { low = middle; }
+            }
+            // A large gap means the ray passes behind this object: go on until it comes out.
+            let gap = mirror_gap(origin + line * far_side) * (origin.z + line.z * far_side);
+            sure = 1.0 - smoothstep(0.02, 0.06, gap);
+            if sure > 0.0 {
+                high = far_side;
+                break;
+            }
+        }
+        in_front = front;
+        high = next;
+    }
+    if sure <= 0.0 { return vec4f(0.0); }
+    let hit = (origin.xy + line.xy * high) * vec2f(0.5, -0.5) + 0.5;
+    // The cone of a rough reflection widens with distance.
+    let lod = log2(1.0 + 1.5 * rough * rough * length_px * high / max(end, 1e-6));
+    let color = textureSampleLevel(color_mips, color_sampler, hit, lod).rgb;
+    let side = min(hit, 1.0 - hit);
+    return vec4f(color, trust * sure * smoothstep(0.0, 0.08, min(side.x, side.y)));
+}
+
+fn mirror(s: Surface, rough: f32, world: vec3f, pixel: vec2f) -> vec3f {
+    if rough >= MIRROR_ROUGH { return vec3f(0.0); }
+    let seen = mirrored(s, rough, world, pixel);
+    return (seen.rgb - sky_reflection(s)) * environment_brdf(s) * seen.w;
 }
 
 // Two separate pipelines: plain objects do not pay for the pattern code.
 @fragment fn fs_main(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {
-    return shade_pixel(in, front, Pattern(vec3f(1.0), 0.0, 0.0));
+    return shade_pixel(in, front, Pattern(vec3f(1.0), 0.0, 0.0), false);
 }
 
 @fragment fn fs_pattern(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {
-    let width = length(fwidth(in.object));
-    let n = normalize(in.object_normal + vec3f(0.0, 1e-8, 0.0));
-    return shade_pixel(in, front, pattern(instances[in.draw].info.y, in.object, n, width));
+    return shade_pixel(in, front, pattern_at(in), false);
 }
 
-fn shade_pixel(in: VertexOut, front: bool, look: Pattern) -> vec4f {
+// Added on top of an opaque smooth surface: the screen reflection minus the sky already drawn there.
+@fragment fn fs_gloss(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {
+    return shade_pixel(in, front, Pattern(vec3f(1.0), 0.0, 0.0), true);
+}
+
+@fragment fn fs_gloss_pattern(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {
+    return shade_pixel(in, front, pattern_at(in), true);
+}
+
+fn pattern_at(in: VertexOut) -> Pattern {
+    let width = length(fwidth(in.object));
+    let n = normalize(in.object_normal + vec3f(0.0, 1e-8, 0.0));
+    return pattern(instances[in.draw].info.y, in.object, n, width);
+}
+
+fn shade_pixel(in: VertexOut, front: bool, look: Pattern, gloss_only: bool) -> vec4f {
     // All screen derivatives are computed first, before any branching.
     let dx = dpdx(in.world);
     let dy = dpdy(in.world);
@@ -252,6 +318,7 @@ fn shade_pixel(in: VertexOut, front: bool, look: Pattern) -> vec4f {
     let emissive = instances[in.draw].emissive.rgb * emissive_texel;
     let fog = fog_amount(distance);
     if (info.z & UNLIT) != 0u {
+        if gloss_only { return vec4f(0.0); }
         let c = (albedo + emissive) * base.a;
         return vec4f(min(mix(c, frame.fog.rgb * base.a, fog), vec3f(20000.0)), base.a);
     }
@@ -268,8 +335,17 @@ fn shade_pixel(in: VertexOut, front: bool, look: Pattern) -> vec4f {
     let variance = min(0.5 * (dot(nx, nx) + dot(ny, ny)), 0.18);
     s.roughness = sqrt(sqrt(saturate(rough * rough * rough * rough + variance)));
 
+    var occlusion = 1.0;
+    if OCCLUSION { occlusion = ambient_occlusion(in.clip, in.world); }
+    if gloss_only { return vec4f(mirror(s, rough, in.world, in.clip.xy) * (occlusion * (1.0 - fog)), 0.0); }
+
     var diffuse = s.diffuse * ambient_light(n);
-    var specular = environment(s);
+    var specular = sky_reflection(s) * environment_brdf(s);
+    if REFLECTIONS { specular += mirror(s, rough, in.world, in.clip.xy); }
+    if OCCLUSION {
+        diffuse *= occlusion;
+        specular *= occlusion;
+    }
     if any(frame.sun_color.rgb > vec3f(0.0)) && dot(geometric, frame.sun_direction.xyz) > 0.0 {
         let lit = shade(s, frame.sun_direction.xyz);
         let color = frame.sun_color.rgb * sun_shadow(in.world, geometric);
@@ -284,8 +360,9 @@ fn shade_pixel(in: VertexOut, front: bool, look: Pattern) -> vec4f {
             let index = word * 32u + firstTrailingBit(bits);
             bits &= bits - 1u;
             let light = lights[index];
-            let at = light_at(light, in.world);
+            var at = light_at(light, in.world);
             if at.w <= 0.0 { continue; }
+            if LAMP_SHADOWS && light.extra.x != 0.0 { at.w *= lamp_shadow(light, in.world, geometric, at.xyz); }
             let lit = shade(s, at.xyz);
             diffuse += lit.diffuse * light.color.rgb * at.w;
             specular += lit.specular * light.color.rgb * at.w * PI;

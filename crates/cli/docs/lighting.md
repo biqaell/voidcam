@@ -22,8 +22,22 @@ Children of `Lighting` that have an effect:
 
 ## Lamps
 `PointLight`, `SpotLight`, `SurfaceLight` inside a Part or Attachment: `Color Brightness Range Enabled`, and for the last two
-`Angle Face`. `Range` is at most 120. Lamps do not cast shadows; only the sun does, so lamp light can pass through walls. The
+`Angle Face`. `Range` is at most 120. The
 direction of a SpotLight follows `Face`, by default `Front` (-Z of the part).
+
+A lamp passes through walls until it has `Shadows = true` (`PointLight` and `SpotLight`). The part around the lamp does not block
+it. `GlobalShadows = false` also turns lamp shadows off. One frame has room for 24 shadow maps: a SpotLight uses 1, a PointLight 6.
+
+## Extra effects for dark scenes
+These are attributes that do not exist in Roblox. Each is a strength from 0 to 1; without the attribute the effect is off.
+
+| Attribute | Meaning |
+|---|---|
+| `Lighting:SetAttribute("AmbientOcclusion", 1)` | Darkens ambient light in corners and under objects, so they look grounded |
+| `Lighting:SetAttribute("Reflections", 1)` | Surfaces with `Roughness` below 0.35 mirror what is on screen (puddles, wet floors) |
+| `spot:SetAttribute("Beam", 0.5)` | A visible cone of light in the air, cut by objects when `Shadows = true` |
+
+A beam grows with `Brightness` and `Range`: use 0.1..0.3 for a strong lamp that shines toward the camera.
 
 ```luau
 Stage.Duration = 1
@@ -31,6 +45,9 @@ local Lighting = game:GetService("Lighting")
 Lighting.ClockTime = 20.5
 Lighting.Ambient = Color3.fromRGB(18, 20, 34)
 Lighting.OutdoorAmbient = Color3.fromRGB(18, 20, 34)
+
+Lighting:SetAttribute("AmbientOcclusion", 1)
+Lighting:SetAttribute("Reflections", 1)
 
 local bloom = Instance.new("BloomEffect")
 bloom.Intensity, bloom.Size, bloom.Threshold = 0.6, 24, 1
@@ -49,5 +66,7 @@ lamp.Parent = workspace
 local spot = Instance.new("SpotLight")
 spot.Brightness, spot.Range, spot.Angle = 6, 40, 50
 spot.Color = Color3.fromRGB(255, 200, 140)
+spot.Shadows = true
+spot:SetAttribute("Beam", 0.4)
 spot.Parent = lamp
 ```

@@ -5,7 +5,7 @@ A `Sound` anywhere inside `workspace` or `SoundService`: `SoundId` (file path), 
 Volume and speed may be tweened. Formats: wav, mp3, ogg, flac. `record` mixes the sound into the MP4; `check` and `shot` do not
 play it. A Sound from a Roblox file with `Playing = true` starts as soon as it is inside the scene.
 
-There is no 3D sound yet: a Sound inside a Part is equally loud from anywhere. Effects such as `ReverbSoundEffect` are ignored.
+Sounds stay at their original levels by default. For placed Foley, enable camera-relative balance and falloff below. Effects such as `ReverbSoundEffect` are ignored.
 
 ## Synth
 Sound effects without files. `Synth.Save(name, { Seed, Reverb, Layers })` writes `synth/<name>.wav` in the project folder and
@@ -35,3 +35,13 @@ end)
 ```
 
 A sound exactly on the frame of an event feels much stronger; attach it with `Timeline:Call` or a `Marker`.
+
+
+### Camera-relative Foley
+
+Set the `SpatialSound` attribute to true on a Sound parented to a BasePart or Attachment.
+The current camera is the listener. `RollOffMinDistance` sets the unity-gain radius and
+`RollOffMaxDistance` is the silent radius. Balance and gain follow the scene each frame.
+Keep music, dialogue beds and pre-panned mixes unmarked to preserve their stereo levels.
+This film mode provides distance and stereo balance. It does not simulate occlusion or HRTFs.
+See `examples/production/main.luau` for a test with a camera listener.

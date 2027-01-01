@@ -15,7 +15,7 @@ that get no shadow because there are too many are only warned about by `shot` an
 | `Touched` | Poll `workspace:GetPartsInPart` each step, or sweep fast probes using `Shapecast` |
 | Clothing (`Shirt`, `Pants`), `Explosion`, `Clouds`, adornments | Your own textures, particles |
 | `SurfaceGui`, `ViewportFrame`, `VideoFrame` | `Decal`, `Texture`, `BillboardGui` |
-| 3D sound and `SoundEffect` | Set `Volume` yourself; `Reverb` in `Synth` |
+| Spatial occlusion, HRTF and `SoundEffect` | Camera-relative balance via `SpatialSound`; `Reverb` in `Synth` |
 | Morph targets / FaceControls | Face bones, or swapping meshes |
 | `Players`, input, networking, `DataStore` | Not applicable to video |
 

@@ -29,6 +29,7 @@ pub struct Clip {
     /// The sample range in the video. Connected pieces share exactly the same boundary.
     pub samples: Range<u64>,
     pub volume: f32,
+    pub pan: f32,
     /// Playback speed; changes tempo and pitch together, like PlaybackSpeed in Roblox.
     pub speed: f64,
 }
@@ -45,7 +46,11 @@ impl Clip {
 pub fn clip(cue: &SoundCue, duration: f64) -> Result<Option<Clip>, String> {
     let name = cue.path.display();
     let times = [cue.start, cue.offset, cue.stop.unwrap_or(0.0)];
-    if times.iter().any(|n| !n.is_finite()) || !cue.volume.is_finite() || !cue.speed.is_finite() {
+    if times.iter().any(|n| !n.is_finite())
+        || !cue.pan.is_finite()
+        || !cue.volume.is_finite()
+        || !cue.speed.is_finite()
+    {
         return Err(format!(
             "Sound {name} skipped: its time, volume, or speed is not a number"
         ));
@@ -76,6 +81,7 @@ pub fn clip(cue: &SoundCue, duration: f64) -> Result<Option<Clip>, String> {
         start,
         samples,
         volume: cue.volume.min(10.0),
+        pan: cue.pan.clamp(-1.0, 1.0),
         speed,
     }))
 }
@@ -140,6 +146,7 @@ mod tests {
                 stop: None,
                 offset: 0.0,
                 volume: 0.5,
+                pan: 0.0,
                 speed: 1.0,
                 looped: false,
             }

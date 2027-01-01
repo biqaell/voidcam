@@ -340,6 +340,7 @@ mod tests {
             stop: None,
             offset: 0.0,
             volume: 1.0,
+            pan: 0.0,
             speed: 1.0,
             looped: false,
         };

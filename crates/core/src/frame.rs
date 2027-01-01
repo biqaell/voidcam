@@ -345,6 +345,8 @@ pub struct SoundCue {
     /// Start from this second inside the file.
     pub offset: f64,
     pub volume: f32,
+    /// Stereo balance from -1 (left) to 1 (right).
+    pub pan: f32,
     pub speed: f32,
     pub looped: bool,
 }

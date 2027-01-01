@@ -16,6 +16,7 @@ struct Playing {
     begun: f64,
     offset: f64,
     volume: f32,
+    pan: f32,
     speed: f32,
     looped: bool,
     length: Option<f64>,
@@ -71,7 +72,7 @@ impl State {
     }
 
     /// The volume, speed, and looping that apply now.
-    fn sound_mix(&self, id: Id) -> (f32, f32, bool) {
+    fn sound_mix(&self, id: Id) -> (f32, f32, bool, f32) {
         let dom = &self.shared.borrow().dom;
         let mut volume = dom.number(id, "Volume", 0.5);
         let mut group = dom.reference(id, "SoundGroup");
@@ -84,16 +85,18 @@ impl State {
                 .and_then(|i| i.parent)
                 .filter(|p| dom.get(*p).class == "SoundGroup");
         }
+        let (gain, pan) = spatial_mix(dom, id);
         (
-            volume.max(0.0),
+            (volume * gain).max(0.0),
             dom.number(id, "PlaybackSpeed", 1.0).max(0.0),
             dom.bool(id, "Looped", false),
+            pan,
         )
     }
 
     fn start_cue(&self, id: Id, path: PathBuf, offset: f64) {
         let now = self.time.get();
-        let (volume, speed, looped) = self.sound_mix(id);
+        let (volume, speed, looped, pan) = self.sound_mix(id);
         let length = self.sound_length(&path);
         let cue = {
             let sounds = &mut self.shared.borrow_mut().sounds;
@@ -103,6 +106,7 @@ impl State {
                 stop: None,
                 offset,
                 volume,
+                pan,
                 speed,
                 looped,
             });
@@ -115,6 +119,7 @@ impl State {
             begun: now,
             offset,
             volume,
+            pan,
             speed,
             looped,
             length,
@@ -150,16 +155,6 @@ impl State {
         };
         if effects {
             self.warn_once("SoundEffects (reverb, echo, equalizer, and the like) are not supported yet and are ignored".into());
-        }
-        let placed = {
-            let dom = &self.shared.borrow().dom;
-            dom.get(id).parent.is_some_and(|p| {
-                let class = &dom.get(p).class;
-                crate::meta::is_a(class, "BasePart") || crate::meta::is_a(class, "Attachment")
-            })
-        };
-        if placed {
-            self.warn_once("3D sound is not supported yet: a Sound inside a Part is equally loud from anywhere. Set Volume yourself according to camera distance".into());
         }
         let was_paused = self.sounds.borrow_mut().paused.remove(&id);
         self.end_cue(id);
@@ -322,6 +317,7 @@ impl State {
                 let changed = (mix.0 - p.volume).abs() > 0.004
                     || mix.1 != p.speed
                     || mix.2 != p.looped
+                    || (mix.3 - p.pan).abs() > 0.01
                     || (mix.0 == 0.0) != (p.volume == 0.0);
                 (
                     at,
@@ -342,10 +338,10 @@ impl State {
                 self.fire(id, "Ended", || Ok(MultiValue::new()))?;
             } else if changed && fresh {
                 if let Some(p) = self.sounds.borrow_mut().playing.get_mut(&id) {
-                    (p.volume, p.speed, p.looped) = mix;
+                    (p.volume, p.speed, p.looped, p.pan) = mix;
                 }
                 if let Some(c) = self.shared.borrow_mut().sounds.get_mut(cue) {
-                    (c.volume, c.speed, c.looped) = mix;
+                    (c.volume, c.speed, c.looped, c.pan) = mix;
                 }
             } else if changed {
                 self.end_cue(id);
@@ -354,6 +350,45 @@ impl State {
         }
         Ok(())
     }
+}
+
+/// Camera-relative balance and smooth distance falloff for explicitly placed Foley.
+fn spatial_mix(dom: &voidcam_core::Dom, sound: Id) -> (f32, f32) {
+    use voidcam_core::glam::Vec3;
+
+    let instance = dom.get(sound);
+    if instance.attributes.get("SpatialSound") != Some(&Value::Bool(true)) {
+        return (1.0, 0.0);
+    }
+    let Some(parent) = instance.parent else {
+        return (1.0, 0.0);
+    };
+    let class = &dom.get(parent).class;
+    if !crate::meta::is_a(class, "BasePart") && !crate::meta::is_a(class, "Attachment") {
+        return (1.0, 0.0);
+    }
+    let camera = dom
+        .find_child(dom.root(), "Workspace")
+        .and_then(|workspace| dom.reference(workspace, "CurrentCamera"));
+    let Some(camera) = camera else {
+        return (1.0, 0.0);
+    };
+    let position = crate::virtuals::world(dom, parent).translation;
+    let relative = dom
+        .cframe(camera, "CFrame")
+        .inverse()
+        .transform_point3(position.into());
+    let distance = relative.length();
+    if !distance.is_finite() {
+        return (1.0, 0.0);
+    }
+    let near = dom.number(sound, "RollOffMinDistance", 10.0).max(0.01);
+    let far = dom
+        .number(sound, "RollOffMaxDistance", 10000.0)
+        .max(near + 0.01);
+    let t = ((distance - near) / (far - near)).clamp(0.0, 1.0);
+    let gain = (near / distance.max(near)) * (1.0 - t * t * (3.0 - 2.0 * t));
+    (gain, relative.normalize_or_zero().dot(Vec3::X))
 }
 
 /// The length of a file in seconds, read from its header alone.

@@ -109,10 +109,15 @@ fn add<R: Read + Seek>(
     }
     let count = (end - begin) as usize;
     let out = &mut out[(begin - first) as usize * 2..][..count * 2];
+    // Keep the original stereo image at centre. Balance without crossfeeding.
+    let gains = [
+        clip.volume * (1.0 - clip.pan.max(0.0)).sqrt(),
+        clip.volume * (1.0 + clip.pan.min(0.0)).sqrt(),
+    ];
     if clip.speed == 1.0 {
         let data = source.read(place(begin).round() as i64, count, clip.looped)?;
-        for (o, v) in out.iter_mut().zip(data) {
-            *o += v * clip.volume;
+        for (i, (o, v)) in out.iter_mut().zip(data).enumerate() {
+            *o += v * gains[i % 2];
         }
         return Ok(());
     }
@@ -138,8 +143,8 @@ fn add<R: Read + Seek>(
             sum[1] += data[k + 1] * w;
             total += w;
         }
-        o[0] += sum[0] / total * clip.volume;
-        o[1] += sum[1] / total * clip.volume;
+        o[0] += sum[0] / total * gains[0];
+        o[1] += sum[1] / total * gains[1];
     }
     Ok(())
 }
@@ -202,6 +207,7 @@ mod tests {
             start,
             samples: sample(start)..sample(stop),
             volume: 1.0,
+            pan: 0.0,
             speed: 1.0,
         }
     }

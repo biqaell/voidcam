@@ -60,3 +60,14 @@ The optional `RaycastParams.new()` defaults to excluding an empty list. `Include
 listed instances and their descendants. `:AddToFilter(instanceOrList)` appends to the list.
 Queries use `CanQuery` by default. Set `RespectCanCollide = true` to use `CanCollide` instead.
 `IgnoreWater` is accepted and has no effect because terrain water is absent.
+
+## Volume queries
+
+Use workspace:GetPartBoundsInBox(cf, size, options), GetPartBoundsInRadius(center, radius, options)
+or GetPartsInPart(part, options) for current overlaps. OverlapParams.new() shares the ray filter
+fields except IgnoreWater. MaxParts defaults to zero (unlimited). Part queries skip the probe itself.
+
+Blockcast(cf, size, direction, params), Spherecast(center, radius, direction, params) and
+Shapecast(part, direction, params) sweep without rotation. Use RaycastParams and check for nil.
+All target geometry uses oriented bounding boxes. A box contact position is representative,
+not a mesh intersection. Use overlap queries to detect objects already intersecting the probe.

@@ -18,7 +18,9 @@ camera.FieldOfView = 38
 local filter = RaycastParams.new()
 filter.FilterType = Enum.RaycastFilterType.Include
 filter.FilterDescendantsInstances = {slab}
-local hit = assert(workspace:Raycast(hammer.Position, V(0, -8, 0), filter))
+local start = hammer.Position
+hammer.CFrame = C(start) * slab.CFrame.Rotation
+local hit = assert(workspace:Shapecast(hammer, V(0, -8, 0), filter))
 local metal = hit.Material == Enum.Material.Metal
 local ring = Instance.new("Sound", workspace)
 ring.SoundId = Synth.Save("contact", {
@@ -43,13 +45,13 @@ sparks.Color = ColorSequence.new(Color3.fromRGB(255, 194, 85))
 sparks.Size = NumberSequence.new(.095)
 sparks.LightEmission = 1
 local contactTime = .5
-local seated = hit.Position + hit.Normal * .5
+local seated = start - V(0, hit.Distance, 0)
 local fired = false
 game:GetService("RunService"):BindToRenderStep("Strike", 1, function()
     local age = time() - contactTime
-    local lift = if age < 0 then 3.5 * (1 - (time()/contactTime)^3)
+    local lift = if age < 0 then hit.Distance * (1 - (time()/contactTime)^3)
         else .26 * math.abs(math.sin(age * 21)) * math.exp(-age * 10)
-    hammer.CFrame = C(seated + hit.Normal * lift) * slab.CFrame.Rotation
+    hammer.CFrame = C(seated + V(0,lift,0)) * slab.CFrame.Rotation
     if age >= 0 and not fired then
         fired = true
         ring:Play()

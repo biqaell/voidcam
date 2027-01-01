@@ -19,7 +19,7 @@ The language is full Luau: types, `continue`, `+=`, string interpolation with ba
 - `Random.new(seed?)`: `:NextNumber :NextInteger :NextUnitVector :Shuffle :Clone`.
 - Enum properties accept both `Enum.Material.Wood` and `"Wood"`.
 
-Not available yet: `PhysicalProperties`, `OverlapParams`, `Ray`, `Region3`. Using them gives a clear error.
+Not available yet: `PhysicalProperties`, `Ray`, `Region3`. Using them gives a clear error.
 
 ## Waiting and scheduling
 ```luau

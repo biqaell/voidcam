@@ -12,7 +12,7 @@ that get no shadow because there are too many are only warned about by `shot` an
 | Cubemaps, reflections of things outside the picture | The `Reflections` attribute mirrors what is on screen (topic `lighting`); the rest shows the sky |
 | Skybox images, clouds, sun rays | Gradient sky, `Atmosphere`, particles, a large `Unlit` mesh |
 | Hinges, springs, ropes, `BodyMover` | `Timeline`, Motor6D, `AssemblyLinearVelocity` |
-| `Touched`, `GetPartsInPart` | Compute it from `CFrame` and `Size` |
+| `Touched` | Poll `workspace:GetPartsInPart` each step, or sweep fast probes using `Shapecast` |
 | Clothing (`Shirt`, `Pants`), `Explosion`, `Clouds`, adornments | Your own textures, particles |
 | `SurfaceGui`, `ViewportFrame`, `VideoFrame` | `Decal`, `Texture`, `BillboardGui` |
 | 3D sound and `SoundEffect` | Set `Volume` yourself; `Reverb` in `Synth` |

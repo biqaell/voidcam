@@ -235,8 +235,6 @@ local function unsupported(name, instead)
 end
 local measure = "compute the position from CFrame and Size"
 PhysicalProperties = unsupported("PhysicalProperties", "mass and friction follow Material")
-
-OverlapParams = unsupported("OverlapParams", measure)
 Ray = unsupported("Ray", measure)
 Region3 = unsupported("Region3", measure)
 
@@ -414,12 +412,15 @@ function M.DataModel:IsLoaded()
 end
 function M.DataModel:BindToClose() end
 
-M.Workspace = { Raycast = R.raycast }
-for _, name in { "Blockcast", "Spherecast", "Shapecast", "GetPartBoundsInBox", "GetPartBoundsInRadius", "GetPartsInPart" } do
-	M.Workspace[name] = function()
-		error(`workspace:{name} is not supported yet; compute the position from CFrame and Size`)
-	end
-end
+M.Workspace = {
+	Raycast = R.raycast,
+	Blockcast = R.blockcast,
+	Spherecast = R.spherecast,
+	Shapecast = R.shapecast,
+	GetPartBoundsInBox = R.boundsInBox,
+	GetPartBoundsInRadius = R.boundsInRadius,
+	GetPartsInPart = R.partsInPart,
+}
 function M.Workspace:GetServerTimeNow()
 	return R.epoch + now()
 end

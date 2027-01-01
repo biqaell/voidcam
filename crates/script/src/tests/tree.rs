@@ -437,3 +437,42 @@ fn raycast() {
         "#,
     );
 }
+
+#[test]
+fn spatial_queries() {
+    pass(
+        r#"
+local v=Vector3.new
+local a=Instance.new("Part",workspace)
+a.Anchored=true
+a.Size=v(2,2,2)
+a.CFrame=CFrame.new(5,0,0)
+local b=Instance.new("Part",workspace)
+b.Anchored=true
+b.Size=v(2,2,2)
+b.CFrame=CFrame.new()
+local d=v(10,0,0)
+local o=OverlapParams.new()
+assert(typeof(o)=="OverlapParams")
+o:AddToFilter(b)
+assert(#workspace:GetPartBoundsInRadius(v(3,2,0),1.3,o)==0)
+assert(#workspace:GetPartBoundsInRadius(v(3,2,0),1.5,o)==1)
+assert(#workspace:GetPartBoundsInBox(CFrame.Angles(0,0,math.pi/2),v(1,9,1),o)==1)
+assert(#workspace:GetPartsInPart(b)==0)
+local r=RaycastParams.new()
+r:AddToFilter(b)
+for _,hit in {workspace:Blockcast(CFrame.new(),b.Size,d,r),workspace:Spherecast(Vector3.zero,1,d,r),workspace:Shapecast(b,d)} do
+    assert(hit.Instance==a and math.abs(hit.Distance-3)<.001 and hit.Normal.X<-.99)
+end
+assert(workspace:Shapecast(b,d).Instance==a)
+assert(workspace:Blockcast(CFrame.new(),b.Size,d,r).Instance==a)
+assert(workspace:Spherecast(v(0,1.6,0),1,d,r).Distance>3.1)
+assert(not workspace:Spherecast(v(0,1.8,1.8),1,d,r))
+b.CFrame=a.CFrame
+assert(workspace:GetPartsInPart(b)[1]==a)
+o.FilterDescendantsInstances={}
+o.MaxParts=1
+assert(#workspace:GetPartBoundsInRadius(a.Position,2,o)==1)
+        "#,
+    );
+}

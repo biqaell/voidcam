@@ -1,24 +1,33 @@
 //! Segment queries against the live scene, including edits before the next physics tick.
+use crate::cframe::{CF, parts};
 use crate::instance::I;
 use crate::types::{V3, enum_from, enum_item, to_lua};
 use crate::{fail, meta, state, virtuals};
 use mlua::{
     FromLua, Lua, MetaMethod, Table, UserData, UserDataFields, UserDataMethods, UserDataRef,
 };
-use voidcam_core::Value;
-use voidcam_core::glam::Vec3;
+use voidcam_core::glam::{Affine3A, Vec3, Vec3A};
+use voidcam_core::{Dom, Id, Value};
 
 #[derive(Default)]
-struct Params {
+struct Params<const OVERLAP: bool> {
+    max_parts: usize,
     roots: Vec<I>,
     include: bool,
     respect_collide: bool,
     ignore_water: bool,
 }
 
-impl UserData for Params {
+impl<const OVERLAP: bool> UserData for Params<OVERLAP> {
     fn add_fields<F: UserDataFields<Self>>(f: &mut F) {
-        f.add_meta_field(MetaMethod::Type, "RaycastParams");
+        f.add_meta_field(
+            MetaMethod::Type,
+            if OVERLAP {
+                "OverlapParams"
+            } else {
+                "RaycastParams"
+            },
+        );
         f.add_field_method_get("FilterDescendantsInstances", |_, p| Ok(p.roots.clone()));
         f.add_field_method_set("FilterDescendantsInstances", |_, p, roots: Vec<I>| {
             p.roots = roots;
@@ -40,11 +49,19 @@ impl UserData for Params {
             p.respect_collide = value;
             Ok(())
         });
-        f.add_field_method_get("IgnoreWater", |_, p| Ok(p.ignore_water));
-        f.add_field_method_set("IgnoreWater", |_, p, value| {
-            p.ignore_water = value;
-            Ok(())
-        });
+        if OVERLAP {
+            f.add_field_method_get("MaxParts", |_, p| Ok(p.max_parts));
+            f.add_field_method_set("MaxParts", |_, p, value| {
+                p.max_parts = value;
+                Ok(())
+            });
+        } else {
+            f.add_field_method_get("IgnoreWater", |_, p| Ok(p.ignore_water));
+            f.add_field_method_set("IgnoreWater", |_, p, value| {
+                p.ignore_water = value;
+                Ok(())
+            });
+        }
     }
 
     fn add_methods<M: UserDataMethods<Self>>(m: &mut M) {
@@ -107,78 +124,365 @@ fn entrance(origin: Vec3, delta: Vec3, half: Vec3) -> Option<(f32, Vec3)> {
     (near >= 0.0).then_some((near, normal))
 }
 
-type Args = (I, V3, V3, Option<UserDataRef<Params>>);
-
-fn raycast(
-    lua: &Lua,
-    (workspace, V3(origin), V3(delta), params): Args,
-) -> mlua::Result<Option<Hit>> {
-    let st = state(lua);
-    let dom = &st.shared.borrow().dom;
-    if dom.get(workspace.0).class != "Workspace" {
-        return Err(fail("Raycast needs Workspace"));
-    }
-    let length = delta.length();
-    if length == 0.0 || !length.is_finite() || !origin.is_finite() {
-        return Ok(None);
-    }
-    let defaults = Params::default();
-    let p = params.as_deref().unwrap_or(&defaults);
-    let mut best = None;
-    let mut closest = f32::INFINITY;
-    for id in virtuals::model_parts(dom, workspace.0) {
-        if !dom.bool(
-            id,
-            if p.respect_collide {
-                "CanCollide"
-            } else {
-                "CanQuery"
-            },
-            true,
-        ) {
+// In target space the two boxes overlap while their projected intervals overlap
+// on all face normals and all pairs of crossed edges.
+fn boxes(frame: Affine3A, half: Vec3, target: Vec3, delta: Vec3) -> Option<(f32, Vec3)> {
+    let (basis, center) = parts(frame);
+    let mut near = f32::NEG_INFINITY;
+    let mut far = 1.0_f32;
+    let mut normal = Vec3::ZERO;
+    let fixed = [Vec3::X, Vec3::Y, Vec3::Z];
+    let moving = [basis.x_axis, basis.y_axis, basis.z_axis];
+    let crossed = fixed.into_iter().flat_map(|a| moving.map(|b| a.cross(b)));
+    for axis in fixed.into_iter().chain(moving).chain(crossed) {
+        if axis.length_squared() < 1e-12 {
             continue;
         }
-        if p.roots
-            .iter()
-            .any(|root| root.0 == id || dom.is_descendant(id, root.0))
-            != p.include
-        {
+        let axis = axis.normalize();
+        let reach = target.dot(axis.abs()) + half.dot((basis.transpose() * axis).abs());
+        let at = center.dot(axis);
+        let speed = delta.dot(axis);
+        if speed == 0.0 {
+            if at.abs() > reach {
+                return None;
+            }
             continue;
         }
-        // shortcut: use oriented bounds for all shapes until exact mesh or primitive hits are needed.
-        let frame = dom.cframe(id, "CFrame");
-        let inv = frame.inverse();
-        let half = dom.vec3(id, "Size", Vec3::ONE) * 0.5;
-        if let Some((t, normal)) = entrance(
-            inv.transform_point3(origin),
-            inv.transform_vector3(delta),
-            half,
-        ) && t < closest
-        {
-            closest = t;
-            best = Some((id, frame.transform_vector3(normal).normalize()));
+        let a = (-reach - at) / speed;
+        let b = (reach - at) / speed;
+        if a.min(b) > near {
+            near = a.min(b);
+            normal = -speed.signum() * axis;
+        }
+        far = far.min(a.max(b));
+        if near > far || far < 0.0 {
+            return None;
         }
     }
-    let Some((id, normal)) = best else {
-        return Ok(None);
-    };
-    let material = dom
-        .prop(id, "Material")
-        .cloned()
-        .or_else(|| meta::prop(&dom.get(id).class, "Material").map(|p| p.default))
-        .ok_or_else(|| fail("Missing BasePart.Material"))?;
-    Ok(Some(Hit {
-        instance: I(id),
-        position: origin + delta * closest,
-        normal,
-        distance: length * closest,
-        material,
-    }))
+    Some((near, normal))
 }
+
+// Clip the edges of each box against the other at first contact. The average
+// lies on the common patch even for edge/edge and face/face contacts.
+fn contact(frame: Affine3A, half: Vec3, target: Vec3) -> Vec3 {
+    let mut sum = Vec3::ZERO;
+    let mut count = 0;
+    for (from, size, bounds, back) in [
+        (frame, half, target, Affine3A::IDENTITY),
+        (frame.inverse(), target, half, frame),
+    ] {
+        let bounds = bounds + Vec3::splat(1e-5 * (1.0 + size.max_element() + bounds.max_element()));
+        for x in [-size.x, size.x] {
+            for y in [-size.y, size.y] {
+                for z in [-size.z, size.z] {
+                    let corner = Vec3::new(x, y, z);
+                    let point = from.transform_point3(corner);
+                    if point.abs().cmple(bounds).all() {
+                        sum += back.transform_point3(point);
+                        count += 1;
+                    } else {
+                        for axis in 0..3 {
+                            let mut edge = Vec3::ZERO;
+                            edge[axis] = -2.0 * corner[axis];
+                            let edge = from.transform_vector3(edge);
+                            if let Some((t, _)) = entrance(point, edge, bounds) {
+                                sum += back.transform_point3(point + t * edge);
+                                count += 1;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let point = if count > 0 {
+        sum / count as f32
+    } else {
+        frame.translation.into()
+    };
+    point.clamp(-target, target)
+}
+
+// A sphere touches when its center is radius away from the closest point
+// on the box. Between face-plane crossings the squared distance is quadratic.
+fn sphere(origin: Vec3, delta: Vec3, half: Vec3, radius: f32) -> Option<(f32, Vec3)> {
+    let mut times = [1.0; 8];
+    times[0] = 0.0;
+    let mut n = 1;
+    for i in 0..3 {
+        if delta[i] == 0.0 {
+            continue;
+        }
+        for plane in [-half[i], half[i]] {
+            let t = (plane - origin[i]) / delta[i];
+            if t > 0.0 && t < 1.0 {
+                times[n] = t;
+                n += 1;
+            }
+        }
+    }
+    times[..=n].sort_by(f32::total_cmp);
+    for pair in times[..=n].windows(2) {
+        let start = pair[0];
+        let mid = origin + delta * ((start + pair[1]) * 0.5);
+        let mask = mid.abs().cmpgt(half);
+        let v = Vec3::select(mask, delta, Vec3::ZERO);
+        let offset = Vec3::select(
+            mask,
+            origin + delta * start - mid.signum() * half,
+            Vec3::ZERO,
+        );
+        let a = v.length_squared();
+        let b = offset.dot(v);
+        let c = offset.length_squared() - radius * radius;
+        if start == 0.0 && c < 0.0 {
+            return None;
+        }
+        if a == 0.0 || b >= 0.0 {
+            continue;
+        }
+        let disc = b * b - a * c;
+        if disc < 0.0 {
+            continue;
+        }
+        let t = start + c / (-b + disc.sqrt());
+        if t >= start && t <= pair[1] {
+            let center = origin + delta * t;
+            return Some((t, (center - center.clamp(-half, half)).normalize_or_zero()));
+        }
+    }
+    None
+}
+
+#[derive(Clone, Copy)]
+enum Shape {
+    Ray,
+    Box(Vec3),
+    Sphere(f32),
+}
+
+struct Query {
+    frame: Affine3A,
+    shape: Shape,
+    skip: Option<Id>,
+}
+
+impl Query {
+    fn block(CF(frame): CF, V3(size): V3) -> mlua::Result<Self> {
+        if !frame.is_finite() || !size.is_finite() || size.min_element() <= 0.0 {
+            return Err(fail("Expected a finite CFrame and positive box size"));
+        }
+        Ok(Self {
+            frame,
+            shape: Shape::Box(size * 0.5),
+            skip: None,
+        })
+    }
+
+    fn ball(V3(center): V3, radius: f32) -> mlua::Result<Self> {
+        if !center.is_finite() || !radius.is_finite() || radius <= 0.0 {
+            return Err(fail("Expected a finite center and positive radius"));
+        }
+        Ok(Self {
+            frame: Affine3A::from_translation(center),
+            shape: Shape::Sphere(radius),
+            skip: None,
+        })
+    }
+
+    fn part(lua: &Lua, I(id): I) -> mlua::Result<Self> {
+        let st = state(lua);
+        if !meta::is_a(&st.class_of(id)?, "BasePart") {
+            return Err(fail("Expected a BasePart"));
+        }
+        let dom = &st.shared.borrow().dom;
+        let size = dom.vec3(id, "Size", Vec3::ONE);
+        let mut q = Self::block(CF(dom.cframe(id, "CFrame")), V3(size))?;
+        if dom.enum_name(id, "Shape") == "Ball" {
+            q.shape = Shape::Sphere(size.x * 0.5);
+        }
+        q.skip = Some(id);
+        Ok(q)
+    }
+
+    fn candidates<const O: bool>(
+        &self,
+        dom: &Dom,
+        workspace: I,
+        params: &Params<O>,
+    ) -> mlua::Result<impl Iterator<Item = Id>> {
+        if dom.get(workspace.0).class != "Workspace" {
+            return Err(fail("Expected Workspace"));
+        }
+        let property = if params.respect_collide {
+            "CanCollide"
+        } else {
+            "CanQuery"
+        };
+        Ok(virtuals::model_parts(dom, workspace.0)
+            .into_iter()
+            .filter(move |&id| {
+                Some(id) != self.skip
+                    && dom.bool(id, property, true)
+                    && params
+                        .roots
+                        .iter()
+                        .any(|root| root.0 == id || dom.is_descendant(id, root.0))
+                        == params.include
+            }))
+    }
+
+    fn overlap(self, lua: &Lua, workspace: I, params: Overlap) -> mlua::Result<Table> {
+        let st = state(lua);
+        let dom = &st.shared.borrow().dom;
+        let defaults = Params::default();
+        let p = params.as_deref().unwrap_or(&defaults);
+        let limit = if p.max_parts == 0 {
+            usize::MAX
+        } else {
+            p.max_parts
+        };
+        let ids = self
+            .candidates(dom, workspace, p)?
+            .filter(|&id| {
+                let frame = dom.cframe(id, "CFrame").inverse() * self.frame;
+                let half = dom.vec3(id, "Size", Vec3::ONE) * 0.5;
+                match self.shape {
+                    Shape::Box(size) => boxes(frame, size, half, Vec3::ZERO).is_some(),
+                    Shape::Sphere(r) => {
+                        let center = Vec3::from(frame.translation);
+                        center.distance_squared(center.clamp(-half, half)) <= r * r
+                    }
+                    Shape::Ray => unreachable!(),
+                }
+            })
+            .take(limit);
+        st.list(lua, ids)
+    }
+
+    fn cast(
+        self,
+        lua: &Lua,
+        workspace: I,
+        V3(delta): V3,
+        params: Cast,
+    ) -> mlua::Result<Option<Hit>> {
+        let length = delta.length();
+        if length == 0.0 || !length.is_finite() || !self.frame.is_finite() {
+            return Ok(None);
+        }
+        let st = state(lua);
+        let dom = &st.shared.borrow().dom;
+        let defaults = Params::default();
+        let mut closest = f32::INFINITY;
+        let mut best = None;
+        for id in self.candidates(dom, workspace, params.as_deref().unwrap_or(&defaults))? {
+            // shortcut: use oriented target bounds until exact primitive or mesh hits are needed.
+            let target = dom.cframe(id, "CFrame");
+            let inverse = target.inverse();
+            let frame = inverse * self.frame;
+            let origin = Vec3::from(frame.translation);
+            let d = inverse.transform_vector3(delta);
+            let half = dom.vec3(id, "Size", Vec3::ONE) * 0.5;
+            let hit = match self.shape {
+                Shape::Ray => entrance(origin, d, half),
+                Shape::Box(size) => boxes(frame, size, half, d),
+                Shape::Sphere(r) => sphere(origin, d, half, r),
+            };
+            if let Some((t, normal)) = hit
+                && t >= 0.0
+                && t < closest
+            {
+                closest = t;
+                best = Some((id, target, frame, d, half, normal));
+            }
+        }
+        let Some((id, target, mut frame, d, half, normal)) = best else {
+            return Ok(None);
+        };
+        frame.translation += Vec3A::from(d * closest);
+        let center = Vec3::from(frame.translation);
+        let position = match self.shape {
+            Shape::Ray => center,
+            Shape::Sphere(_) => center.clamp(-half, half),
+            Shape::Box(size) => contact(frame, size, half),
+        };
+        let material = dom
+            .prop(id, "Material")
+            .cloned()
+            .or_else(|| meta::prop(&dom.get(id).class, "Material").map(|p| p.default))
+            .ok_or_else(|| fail("Missing BasePart.Material"))?;
+        Ok(Some(Hit {
+            instance: I(id),
+            position: target.transform_point3(position),
+            normal: target.transform_vector3(normal).normalize(),
+            distance: length * closest,
+            material,
+        }))
+    }
+}
+
+type Cast = Option<UserDataRef<Params<false>>>;
+type Overlap = Option<UserDataRef<Params<true>>>;
 
 pub fn install(lua: &Lua, r: &Table) -> mlua::Result<()> {
     let params = lua.create_table()?;
-    params.set("new", lua.create_function(|_, ()| Ok(Params::default()))?)?;
+    params.set(
+        "new",
+        lua.create_function(|_, ()| Ok(Params::<false>::default()))?,
+    )?;
     lua.globals().set("RaycastParams", params)?;
-    r.set("raycast", lua.create_function(raycast)?)
+    let overlap = lua.create_table()?;
+    overlap.set(
+        "new",
+        lua.create_function(|_, ()| Ok(Params::<true>::default()))?,
+    )?;
+    lua.globals().set("OverlapParams", overlap)?;
+    r.set(
+        "raycast",
+        lua.create_function(|lua, (w, V3(origin), d, p): (I, V3, V3, Cast)| {
+            Query {
+                frame: Affine3A::from_translation(origin),
+                shape: Shape::Ray,
+                skip: None,
+            }
+            .cast(lua, w, d, p)
+        })?,
+    )?;
+    r.set(
+        "blockcast",
+        lua.create_function(|lua, (w, c, s, d, p): (I, CF, V3, V3, Cast)| {
+            Query::block(c, s)?.cast(lua, w, d, p)
+        })?,
+    )?;
+    r.set(
+        "spherecast",
+        lua.create_function(|lua, (w, c, r, d, p): (I, V3, f32, V3, Cast)| {
+            Query::ball(c, r)?.cast(lua, w, d, p)
+        })?,
+    )?;
+    r.set(
+        "shapecast",
+        lua.create_function(|lua, (w, i, d, p): (I, I, V3, Cast)| {
+            Query::part(lua, i)?.cast(lua, w, d, p)
+        })?,
+    )?;
+    r.set(
+        "boundsInBox",
+        lua.create_function(|lua, (w, c, s, p): (I, CF, V3, Overlap)| {
+            Query::block(c, s)?.overlap(lua, w, p)
+        })?,
+    )?;
+    r.set(
+        "boundsInRadius",
+        lua.create_function(|lua, (w, c, r, p): (I, V3, f32, Overlap)| {
+            Query::ball(c, r)?.overlap(lua, w, p)
+        })?,
+    )?;
+    r.set(
+        "partsInPart",
+        lua.create_function(|lua, (w, i, p): (I, I, Overlap)| {
+            Query::part(lua, i)?.overlap(lua, w, p)
+        })?,
+    )
 }

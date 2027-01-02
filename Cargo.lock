@@ -1674,6 +1674,7 @@ dependencies = [
  "voidcam-core",
  "voidcam-io",
  "voidcam-model",
+ "voidcam-sim",
  "voidcam-video",
 ]
 

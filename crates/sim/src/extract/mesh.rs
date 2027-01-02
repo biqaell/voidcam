@@ -1,7 +1,7 @@
 //! Part shapes, SpecialMesh, Decal/Texture layers, and bones.
 
 use super::material::Textures;
-use crate::space::{Warnings, face_normal, part_place, shape, shape_size, size, world};
+use crate::space::{Warnings, face_normal, part_place, shape, shape_size, size};
 use std::collections::HashMap;
 use std::sync::Arc;
 use voidcam_core::glam::{Affine2, Affine3A, Mat4, Quat, Vec2, Vec3, Vec4};
@@ -15,12 +15,12 @@ pub struct Body {
     pub own_uv: bool,
 }
 
-type Bones = (String, Vec<Option<(Id, Affine3A)>>);
+use crate::Skinning;
 
 #[derive(Default)]
 pub struct Meshes {
     shapes: HashMap<&'static str, AssetKey>,
-    skins: HashMap<Id, Bones>,
+    skins: Skinning,
     /// Studs per UV unit for a Texture on a mesh: (mesh, scale, result).
     spans: HashMap<Id, (AssetKey, Vec3, Vec2)>,
 }
@@ -30,7 +30,7 @@ const HEAD: &str = "sim:kepala";
 impl Meshes {
     /// Forget parts that have been destroyed.
     pub fn sweep(&mut self, dom: &Dom) {
-        self.skins.retain(|id, _| dom.try_get(*id).is_some());
+        self.skins.sweep(dom);
         self.spans.retain(|id, _| dom.try_get(*id).is_some());
     }
 
@@ -62,7 +62,13 @@ impl Meshes {
         }
         if dom.get(part).class == "MeshPart" {
             if let Some((key, data)) = find(dom, part, "MeshId", assets, warn) {
-                if let Some(skin) = self.skin(dom, part, &data, warn) {
+                if let Some((skin, missing)) = self.skins.matrices(dom, part, &data) {
+                    if let Some(bone) = missing {
+                        warn.once(format!(
+                            "Bone \"{bone}\" for {} was not found; that part of the mesh stays still",
+                            dom.full_name(part)
+                        ));
+                    }
                     return Body {
                         mesh: key,
                         transform: Mat4::IDENTITY,
@@ -153,99 +159,6 @@ impl Meshes {
             }
         }
     }
-
-    fn skin(
-        &mut self,
-        dom: &Dom,
-        part: Id,
-        data: &MeshData,
-        warn: &mut Warnings,
-    ) -> Option<Arc<Vec<Mat4>>> {
-        let Some(Value::String(names)) = dom.get(part).attributes.get("Joints") else {
-            return None;
-        };
-        if data.vertices.iter().all(|v| v.weights == Vec4::ZERO) {
-            return None;
-        }
-        let alive = |b: &(Id, Affine3A)| dom.try_get(b.0).is_some_and(|i| i.parent.is_some());
-        let old = self.skins.get(&part).filter(|s| s.0 == *names);
-        let old: Vec<_> = old.map_or(vec![], |s| {
-            s.1.iter().map(|b| b.filter(|b| alive(b))).collect()
-        });
-        // Bones not found yet are searched again: scripts may add them later.
-        if old.is_empty() || old.iter().any(Option::is_none) {
-            let mut bones = bones(dom, part, names);
-            // Those already found keep their first bind pose.
-            for (new, old) in bones.iter_mut().zip(old) {
-                *new = old.or(*new);
-            }
-            if let Some(n) = bones.iter().position(Option::is_none) {
-                warn.once(format!(
-                    "Bone \"{}\" for {} was not found; that part of the mesh stays still",
-                    names.lines().nth(n).unwrap_or(""),
-                    dom.full_name(part)
-                ));
-            }
-            self.skins.insert(part, (names.clone(), bones));
-        }
-        let still = Mat4::from(part_place(dom, part));
-        let list = self.skins[&part]
-            .1
-            .iter()
-            .map(|b| {
-                let (bone, inverse) = (*b)?;
-                let inverse = match dom.get(bone).attributes.get("InverseBind") {
-                    Some(Value::CFrame(m)) => *m,
-                    _ => inverse,
-                };
-                Some(Mat4::from(world(dom, bone)? * inverse)).filter(Mat4::is_finite)
-            })
-            .map(|m| m.unwrap_or(still))
-            .collect();
-        Some(Arc::new(list))
-    }
-}
-
-/// Find bones by name: inside the part first, then in the enclosing model. Without the
-/// `InverseBind` attribute, the current rest pose is taken as the bind pose.
-fn bones(dom: &Dom, part: Id, names: &str) -> Vec<Option<(Id, Affine3A)>> {
-    let names: Vec<&str> = names.lines().collect();
-    let mut out: Vec<Option<(Id, Affine3A)>> = vec![None; names.len()];
-    let mut around = Some(part);
-    while let Some(top) =
-        around.filter(|t| !matches!(dom.get(*t).class.as_str(), "Workspace" | "DataModel"))
-    {
-        let mut by_name: HashMap<&str, Id> = HashMap::new();
-        for id in dom.descendants(top) {
-            let i = dom.get(id);
-            if i.class == "Bone" {
-                by_name.entry(&i.name).or_insert(id);
-            }
-        }
-        for (slot, name) in out.iter_mut().zip(&names) {
-            if slot.is_none()
-                && let Some(id) = by_name.get(name)
-            {
-                *slot = Some((*id, rest(dom, *id).inverse()));
-            }
-        }
-        if out.iter().all(Option::is_some) {
-            break;
-        }
-        around = dom.get(top).parent;
-    }
-    out
-}
-
-/// The bone's rest position relative to its owning part.
-fn rest(dom: &Dom, bone: Id) -> Affine3A {
-    let mut m = Affine3A::IDENTITY;
-    let mut at = Some(bone);
-    while let Some(id) = at.filter(|i| dom.get(*i).class == "Bone") {
-        m = dom.cframe(id, "CFrame") * m;
-        at = dom.get(id).parent;
-    }
-    m
 }
 
 fn find(

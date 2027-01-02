@@ -73,13 +73,18 @@ All target geometry uses oriented bounding boxes. A box contact position is repr
 not a mesh intersection. Use overlap queries to detect objects already intersecting the probe.
 
 
-For a rigid MeshPart ray, opt in with `RaycastParams.ExactMeshes = true`. It tests
+For a precise MeshPart ray, opt in with `RaycastParams.ExactMeshes = true`. It tests
 the fitted triangles on both sides and returns the normal facing the ray origin.
 A ray that starts within the bounds can still hit a triangle ahead of it.
-Skinned or missing meshes keep their bounds approximation. Volume casts and overlaps
+Skinned GLB meshes use the live bone matrices shared with the renderer.
+The CPU pass uses the pose currently available in the scene. Scripts querying a bone
+before the Animator or IK step see the earlier pose. Missing assets keep their bounds
+approximation. Volume casts and overlaps
 still use bounds. Use an include filter for dense meshes because triangle tests have
 a linear cost within each candidate. The production marker fixture tests a solid hit
-and a ray through an empty corner inside the bounds.
+and a ray through an empty corner inside the bounds. The separate
+`examples/production/skin_probe.luau` moves part of a two-bone mesh beyond its rest
+bounds and checks both the previous and current hit positions.
 
 For authored contact cues, `examples/production/contact.luau` includes an overlap
 watcher that reports enter and exit once per observed pair. Use the sweep helper

@@ -8,7 +8,9 @@ mod joints;
 mod look;
 mod physics;
 mod ribbon;
+mod skin;
 mod space;
+pub use skin::{Skinning, skin_position};
 #[cfg(test)]
 mod tests;
 

@@ -13,3 +13,4 @@ rbx_types = "3"
 voidcam-io.workspace = true
 voidcam-model.workspace = true
 voidcam-video.workspace = true
+voidcam-sim.workspace = true

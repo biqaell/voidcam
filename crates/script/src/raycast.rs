@@ -382,27 +382,41 @@ impl Query {
         let dom = &shared.dom;
         let defaults = Params::default();
         let params = params.as_deref().unwrap_or(&defaults);
+        let mut skinning = st.ray_skin.borrow_mut();
+        if params.exact_meshes {
+            skinning.sweep(dom);
+        }
         let mut closest = f32::INFINITY;
         let mut best = None;
         for id in self.candidates(dom, workspace, params)? {
-            let target = dom.cframe(id, "CFrame");
+            let mesh = (params.exact_meshes
+                && matches!(self.shape, Shape::Ray)
+                && dom.get(id).class == "MeshPart")
+                .then(|| shared.assets.meshes.get(dom.text(id, "MeshId")))
+                .flatten();
+            let skin = mesh.and_then(|mesh| skinning.matrices(dom, id, mesh));
+            let target = if skin.is_some() {
+                Affine3A::IDENTITY
+            } else {
+                dom.cframe(id, "CFrame")
+            };
             let inverse = target.inverse();
             let frame = inverse * self.frame;
             let origin = Vec3::from(frame.translation);
             let d = inverse.transform_vector3(delta);
             let half = dom.vec3(id, "Size", Vec3::ONE) * 0.5;
             let hit = match self.shape {
-                Shape::Ray if params.exact_meshes && dom.get(id).class == "MeshPart" => {
-                    let mesh = shared.assets.meshes.get(dom.text(id, "MeshId"));
-                    if let Some(mesh) = mesh.filter(|mesh| {
-                        !mesh
+                Shape::Ray if mesh.is_some() => {
+                    let mesh = mesh.unwrap();
+                    if let Some((matrices, _)) = &skin {
+                        let points: Vec<_> = mesh
                             .vertices
                             .iter()
-                            .any(|v| v.weights != voidcam_core::glam::Vec4::ZERO)
-                    }) {
-                        mesh_ray(mesh, origin, d, half)
+                            .map(|v| voidcam_sim::skin_position(v, matrices))
+                            .collect();
+                        triangle_ray(mesh, origin, d, |i| points.get(i).copied())
                     } else {
-                        entrance(origin, d, half)
+                        mesh_ray(mesh, origin, d, half)
                     }
                 }
                 Shape::Ray => entrance(origin, d, half),
@@ -454,16 +468,24 @@ fn mesh_ray(data: &MeshData, origin: Vec3, delta: Vec3, half: Vec3) -> Option<(f
         Vec3::ONE,
     );
     let center = (data.min + data.max) * 0.5;
+    triangle_ray(data, origin, delta, |i| {
+        data.vertices.get(i).map(|v| (v.position - center) * fit)
+    })
+}
+
+fn triangle_ray(
+    data: &MeshData,
+    origin: Vec3,
+    delta: Vec3,
+    point: impl Fn(usize) -> Option<Vec3>,
+) -> Option<(f32, Vec3)> {
     let mut best = None;
     for triangle in data.indices.chunks_exact(3) {
-        let point = |i: u32| {
-            data.vertices
-                .get(i as usize)
-                .map(|v| (v.position - center) * fit)
-        };
-        let (Some(a), Some(b), Some(c)) =
-            (point(triangle[0]), point(triangle[1]), point(triangle[2]))
-        else {
+        let (Some(a), Some(b), Some(c)) = (
+            point(triangle[0] as usize),
+            point(triangle[1] as usize),
+            point(triangle[2] as usize),
+        ) else {
             continue;
         };
         let edge_a = b - a;

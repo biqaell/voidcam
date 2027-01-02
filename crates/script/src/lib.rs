@@ -77,6 +77,7 @@ pub(crate) struct State {
     queue: RefCell<sched::Queue>,
     motion: RefCell<anim::Motion>,
     sounds: RefCell<sound::Sounds>,
+    ray_skin: RefCell<voidcam_sim::Skinning>,
     synth: synth::Made,
     debris: RefCell<Vec<(f64, Id)>>,
     /// A weak table id -> userdata, so that the same instance is always the same object.
@@ -307,6 +308,7 @@ impl Runtime {
             queue: RefCell::default(),
             motion: RefCell::default(),
             sounds: RefCell::default(),
+            ray_skin: RefCell::default(),
             synth: synth::Made::default(),
             debris: RefCell::default(),
             instances,

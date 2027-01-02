@@ -7,7 +7,7 @@ use mlua::{
     FromLua, Lua, MetaMethod, Table, UserData, UserDataFields, UserDataMethods, UserDataRef,
 };
 use voidcam_core::glam::{Affine3A, Vec3, Vec3A};
-use voidcam_core::{Dom, Id, Value};
+use voidcam_core::{Dom, Id, MeshData, Value};
 
 #[derive(Default)]
 struct Params<const OVERLAP: bool> {
@@ -16,6 +16,7 @@ struct Params<const OVERLAP: bool> {
     include: bool,
     respect_collide: bool,
     ignore_water: bool,
+    exact_meshes: bool,
 }
 
 impl<const OVERLAP: bool> UserData for Params<OVERLAP> {
@@ -56,6 +57,11 @@ impl<const OVERLAP: bool> UserData for Params<OVERLAP> {
                 Ok(())
             });
         } else {
+            f.add_field_method_get("ExactMeshes", |_, p| Ok(p.exact_meshes));
+            f.add_field_method_set("ExactMeshes", |_, p, value| {
+                p.exact_meshes = value;
+                Ok(())
+            });
             f.add_field_method_get("IgnoreWater", |_, p| Ok(p.ignore_water));
             f.add_field_method_set("IgnoreWater", |_, p, value| {
                 p.ignore_water = value;
@@ -372,12 +378,13 @@ impl Query {
             return Ok(None);
         }
         let st = state(lua);
-        let dom = &st.shared.borrow().dom;
+        let shared = st.shared.borrow();
+        let dom = &shared.dom;
         let defaults = Params::default();
+        let params = params.as_deref().unwrap_or(&defaults);
         let mut closest = f32::INFINITY;
         let mut best = None;
-        for id in self.candidates(dom, workspace, params.as_deref().unwrap_or(&defaults))? {
-            // shortcut: use oriented target bounds until exact primitive or mesh hits are needed.
+        for id in self.candidates(dom, workspace, params)? {
             let target = dom.cframe(id, "CFrame");
             let inverse = target.inverse();
             let frame = inverse * self.frame;
@@ -385,6 +392,19 @@ impl Query {
             let d = inverse.transform_vector3(delta);
             let half = dom.vec3(id, "Size", Vec3::ONE) * 0.5;
             let hit = match self.shape {
+                Shape::Ray if params.exact_meshes && dom.get(id).class == "MeshPart" => {
+                    let mesh = shared.assets.meshes.get(dom.text(id, "MeshId"));
+                    if let Some(mesh) = mesh.filter(|mesh| {
+                        !mesh
+                            .vertices
+                            .iter()
+                            .any(|v| v.weights != voidcam_core::glam::Vec4::ZERO)
+                    }) {
+                        mesh_ray(mesh, origin, d, half)
+                    } else {
+                        entrance(origin, d, half)
+                    }
+                }
                 Shape::Ray => entrance(origin, d, half),
                 Shape::Box(size) => boxes(frame, size, half, d),
                 Shape::Sphere(r) => sphere(origin, d, half, r),
@@ -420,6 +440,68 @@ impl Query {
             material,
         }))
     }
+}
+
+/// Two-sided segment queries against rigid triangles, fitted to the same bounds as rendering.
+fn mesh_ray(data: &MeshData, origin: Vec3, delta: Vec3, half: Vec3) -> Option<(f32, Vec3)> {
+    if !bounds_intersect(origin, delta, half.max(Vec3::splat(1e-5))) {
+        return None;
+    }
+    let span = data.max - data.min;
+    let fit = Vec3::select(
+        span.cmpgt(Vec3::splat(1e-6)),
+        (2.0 * half) / span.max(Vec3::splat(1e-6)),
+        Vec3::ONE,
+    );
+    let center = (data.min + data.max) * 0.5;
+    let mut best = None;
+    for triangle in data.indices.chunks_exact(3) {
+        let point = |i: u32| {
+            data.vertices
+                .get(i as usize)
+                .map(|v| (v.position - center) * fit)
+        };
+        let (Some(a), Some(b), Some(c)) =
+            (point(triangle[0]), point(triangle[1]), point(triangle[2]))
+        else {
+            continue;
+        };
+        let edge_a = b - a;
+        let edge_b = c - a;
+        let perpendicular = delta.cross(edge_b);
+        let determinant = edge_a.dot(perpendicular);
+        if determinant.abs() <= 1e-7 * edge_a.length() * perpendicular.length() {
+            continue;
+        }
+        let from_a = origin - a;
+        let u = from_a.dot(perpendicular) / determinant;
+        if !(0.0..=1.0).contains(&u) {
+            continue;
+        }
+        let across = from_a.cross(edge_a);
+        let v = delta.dot(across) / determinant;
+        let t = edge_b.dot(across) / determinant;
+        if v >= 0.0
+            && u + v <= 1.0
+            && (0.0..=1.0).contains(&t)
+            && best.is_none_or(|(last, _)| t < last)
+        {
+            let normal = edge_a.cross(edge_b).normalize_or_zero();
+            best = Some((
+                t,
+                if normal.dot(delta) > 0.0 {
+                    -normal
+                } else {
+                    normal
+                },
+            ));
+        }
+    }
+    best
+}
+
+fn bounds_intersect(origin: Vec3, delta: Vec3, half: Vec3) -> bool {
+    origin.abs().cmple(half).all() || entrance(origin, delta, half).is_some()
 }
 
 type Cast = Option<UserDataRef<Params<false>>>;

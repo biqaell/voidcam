@@ -52,8 +52,8 @@ end
 ```
 
 The direction vector sets the maximum distance in studs. The nearest entrance returns a
-`RaycastResult`. A miss or zero direction returns `nil`. Parts containing the origin are skipped.
-Each call checks current workspace BaseParts using oriented boxes from `CFrame` and `Size`,
+`RaycastResult`. A miss or zero direction returns `nil`. The default bounds query skips parts containing the origin.
+By default, each call checks current workspace BaseParts using oriented boxes from `CFrame` and `Size`,
 including for balls, cylinders, wedges and meshes. Terrain and collision groups are unsupported.
 
 The optional `RaycastParams.new()` defaults to excluding an empty list. `Include` keeps only
@@ -71,3 +71,16 @@ Blockcast(cf, size, direction, params), Spherecast(center, radius, direction, pa
 Shapecast(part, direction, params) sweep without rotation. Use RaycastParams and check for nil.
 All target geometry uses oriented bounding boxes. A box contact position is representative,
 not a mesh intersection. Use overlap queries to detect objects already intersecting the probe.
+
+
+For a rigid MeshPart ray, opt in with `RaycastParams.ExactMeshes = true`. It tests
+the fitted triangles on both sides and returns the normal facing the ray origin.
+A ray that starts within the bounds can still hit a triangle ahead of it.
+Skinned or missing meshes keep their bounds approximation. Volume casts and overlaps
+still use bounds. Use an include filter for dense meshes because triangle tests have
+a linear cost within each candidate. The production marker fixture tests a solid hit
+and a ray through an empty corner inside the bounds.
+
+For authored contact cues, `examples/production/contact.luau` includes an overlap
+watcher that reports enter and exit once per observed pair. Use the sweep helper
+when a collider can cross a target between two frames.

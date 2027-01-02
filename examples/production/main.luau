@@ -23,6 +23,23 @@ camera.FieldOfView = 48
 local marker = Stage:Import("marker.gltf")
 marker:PivotTo(C(2.45,1.05,0)*A(0,math.pi,0))
 marker.Parent = workspace
+-- An empty corner of the imported triangle lies inside its bounding box.
+local face = marker:FindFirstChildWhichIsA("MeshPart", true)
+local meshParams = RaycastParams.new()
+meshParams.FilterType = Enum.RaycastFilterType.Include
+meshParams.FilterDescendantsInstances = {marker}
+local rayDirection = face.CFrame.LookVector * 2
+local function testRay(x, y)
+    local point = face.CFrame:PointToWorldSpace(V(x*face.Size.X,y*face.Size.Y,0))
+    return workspace:Raycast(point-rayDirection*.5,rayDirection,meshParams)
+end
+assert(testRay(.43,.43), "Expected bounding box at empty corner")
+meshParams.ExactMeshes = true
+local triangleHit = assert(testRay(0,-.2), "Expected rigid triangle hit")
+assert(triangleHit.Instance==face and triangleHit.Normal:Dot(rayDirection.Unit)<-.99)
+assert(math.abs(triangleHit.Distance-1)<.001)
+assert(not testRay(.43,.43), "Ray hit the empty corner of a triangle")
+
 local model = Instance.new("Model", workspace)
 local head = part("Head", V(1.8,1.45,1.1), V(-2,2.8,0), gray, model)
 local jaw = part("Jaw",V(1,.2,.22), V(-2,2.38,.61), amber, model)
@@ -106,7 +123,11 @@ local eyeLean = aim.switch(0, 0.16, -0.18, .16)
 assert(eyeLean(0) == 0 and eyeLean(1) == -.18)
 game:GetService("RunService"):BindToRenderStep("ProductionFixture", 1, function()
     local t = time()
-    camera.CFrame = CFrame.lookAt(V(-.42*math.max(0,1-t/.55),4,9),V(0,1.8,0))
+    if t < 7/6 then
+        camera.CFrame = CFrame.lookAt(V(-.42*math.max(0,1-t/.55),4,9),V(0,1.8,0))
+    else
+        camera.CFrame = CFrame.lookAt(V(1.1,3.25,7.5), V(-.7,1.8,0))
+    end
     if t >= .18 and not switched then
         switched = true
         small:Stop(.12)

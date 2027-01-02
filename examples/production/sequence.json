@@ -1,0 +1,10 @@
+{
+  "sizes": {
+    "preview": [480, 270],
+    "final": [640, 360]
+  },
+  "shots": [
+    {"scene": "main.luau", "seconds": [0, 1.1666666666666667]},
+    {"scene": "main.luau", "seconds": [1.1666666666666667, 2]}
+  ]
+}

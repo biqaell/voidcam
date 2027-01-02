@@ -6,7 +6,7 @@ use gltf::Semantic;
 use gltf::mesh::Mode;
 use std::collections::HashMap;
 use voidcam_core::glam::{Affine3A, Mat3, Vec2, Vec3, Vec4};
-use voidcam_core::{AssetKey, Assets, Error, MeshData, Result, Vertex};
+use voidcam_core::{AssetKey, Assets, Error, MeshData, MorphTarget, Result, Vertex};
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Kind {
@@ -26,6 +26,7 @@ pub struct Meshes {
     /// Number of variants per primitive, so that keys are always the same for the same file.
     variants: HashMap<(usize, usize), usize>,
     total: usize,
+    morph_total: usize,
 }
 
 impl Meshes {
@@ -49,13 +50,18 @@ impl Meshes {
             return Ok(made.clone());
         }
         let made = match read(source, prim, kind, warn)? {
-            Some(mut data) => {
+            Some((mut data, mut morphs)) => {
                 self.total += data.vertices.len();
                 if self.total > MAX_COUNT {
                     return Err(Error::new("this file has too many vertices"));
                 }
                 transform(&mut data, bake, flip)
                     .map_err(|e| Error::new(format!("mesh {mesh}: {e}")))?;
+                self.morph_total += data.vertices.len() * morphs.len();
+                if self.morph_total > 4_000_000 {
+                    return Err(Error::new("this file has too many morph deltas"));
+                }
+                transform_deltas(&mut morphs, bake);
                 let count = self.variants.entry((mesh, prim.index())).or_default();
                 let suffix = if *count == 0 {
                     String::new()
@@ -66,6 +72,9 @@ impl Meshes {
                 let key: AssetKey =
                     format!("{}#mesh{mesh}.{}{suffix}", source.key, prim.index()).into();
                 let (min, max) = (data.min, data.max);
+                if !morphs.is_empty() {
+                    assets.morphs.insert(key.clone(), morphs.into());
+                }
                 assets
                     .meshes
                     .entry(key.clone())
@@ -105,17 +114,76 @@ fn transform(data: &mut MeshData, bake: Affine3A, flip: bool) -> Result<()> {
     Ok(())
 }
 
+fn transform_deltas(targets: &mut [MorphTarget], bake: Affine3A) {
+    let m = Mat3::from(bake.matrix3);
+    let normal = if m.determinant().abs() > 1e-30 {
+        m.inverse().transpose()
+    } else {
+        m
+    };
+    for target in targets {
+        for v in &mut target.positions {
+            *v = m * *v;
+        }
+        for v in &mut target.normals {
+            *v = normal * *v;
+        }
+    }
+}
+
+fn read_targets(
+    source: &Source,
+    prim: &gltf::Primitive,
+    count: usize,
+    order: Option<&[u32]>,
+) -> Result<Vec<MorphTarget>> {
+    let targets = prim.morph_targets();
+    if targets.len() > 64 || order.map_or(count, <[u32]>::len) * targets.len() > 4_000_000 {
+        return Err(Error::new("primitive has too many morph deltas"));
+    }
+    let read = |accessor: Option<gltf::Accessor>, positions| {
+        let Some(a) = accessor else { return Ok(vec![]) };
+        if a.count() != count {
+            return Err(Error::new("morph target does not match base vertex count"));
+        }
+        let raw = source.read(&a, &[3])?;
+        let points: Vec<_> = raw
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .map(|v| {
+                let v = Vec3::from(*v);
+                if positions {
+                    source.point(v)
+                } else {
+                    direction(v)
+                }
+            })
+            .collect();
+        if !points.iter().all(|v| v.is_finite()) {
+            return Err(Error::new("morph target contains invalid numbers"));
+        }
+        Ok(match order {
+            Some(indices) => indices.iter().map(|i| points[*i as usize]).collect(),
+            None => points,
+        })
+    };
+    targets
+        .map(|target| {
+            Ok(MorphTarget {
+                positions: read(target.positions(), true)?,
+                normals: read(target.normals(), false)?,
+            })
+        })
+        .collect()
+}
+
 fn read(
     source: &Source,
     prim: &gltf::Primitive,
     kind: Kind,
     warn: &mut Warnings,
-) -> Result<Option<MeshData>> {
-    if prim.morph_targets().len() > 0 {
-        warn.once("morph", || {
-            "Morph targets (shape keys) are not supported yet; only the base shape is loaded".into()
-        });
-    }
+) -> Result<Option<(MeshData, Vec<MorphTarget>)>> {
     let Some(position) = prim.get(&Semantic::Positions) else {
         return Ok(None);
     };
@@ -216,6 +284,12 @@ fn read(
     if indices.is_empty() {
         return Ok(None);
     }
+    let morphs = read_targets(
+        source,
+        prim,
+        count,
+        normal.is_none().then_some(indices.as_slice()),
+    )?;
     if normal.is_none() {
         // glTF rule: no normals means every triangle is flat.
         vertices = indices.iter().map(|i| vertices[*i as usize]).collect();
@@ -226,12 +300,15 @@ fn read(
         }
         indices = (0..vertices.len() as u32).collect();
     }
-    Ok(Some(MeshData {
-        vertices,
-        indices,
-        min: Vec3::ZERO,
-        max: Vec3::ZERO,
-    }))
+    Ok(Some((
+        MeshData {
+            vertices,
+            indices,
+            min: Vec3::ZERO,
+            max: Vec3::ZERO,
+        },
+        morphs,
+    )))
 }
 
 /// The four largest influences per vertex, summing to 1.

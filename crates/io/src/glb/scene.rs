@@ -430,6 +430,7 @@ impl Builder<'_> {
         parent: Id,
         mesh: Option<&gltf::Mesh>,
     ) -> Result<Option<Id>> {
+        let weights = mesh.and_then(|m| m.weights()).unwrap_or_default();
         let mesh = mesh.map_or(0, |m| m.index());
         let (turn, rest) = split(&global);
         // An axis-aligned scale can go through `Size` alone, so copies of different sizes still
@@ -460,7 +461,26 @@ impl Builder<'_> {
         let place = Affine3A::from_mat3_translation(turn, center);
         let part = self.part(prim, name, &key, (max - min) * scale, place, parent)?;
         self.dom.set(part, "Anchored", Value::Bool(true));
+        self.morph_controls(part, &key, weights);
         Ok(Some(part))
+    }
+
+    fn morph_controls(&mut self, part: Id, key: &str, weights: &[f32]) {
+        let Some(targets) = self.assets.morphs.get(key) else {
+            return;
+        };
+        let mesh = self.dom.get_mut(part).expect("new MeshPart");
+        mesh.attributes
+            .insert("MorphCount".into(), Value::Number(targets.len() as f64));
+        for i in 0..targets.len() {
+            let weight = weights
+                .get(i)
+                .copied()
+                .filter(|v| v.is_finite())
+                .unwrap_or(0.0);
+            mesh.attributes
+                .insert(format!("Morph{}", i + 1), Value::Number(f64::from(weight)));
+        }
     }
 
     fn part(
@@ -615,6 +635,7 @@ impl Builder<'_> {
             let place = Affine3A::from_translation((min + max) * 0.5);
             let name = part_name(&prim, name, count);
             let part = self.part(&prim, &name, &key, max - min, place, model)?;
+            self.morph_controls(part, &key, mesh.weights().unwrap_or_default());
             for name in ["CanCollide", "Anchored"] {
                 self.dom.set(part, name, Value::Bool(false));
             }

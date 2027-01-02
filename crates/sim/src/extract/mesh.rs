@@ -19,6 +19,8 @@ use crate::Skinning;
 
 #[derive(Default)]
 pub struct Meshes {
+    morphs: HashMap<Id, (AssetKey, Vec<f32>, AssetKey)>,
+    next_morph: u64,
     shapes: HashMap<&'static str, AssetKey>,
     skins: Skinning,
     /// Studs per UV unit for a Texture on a mesh: (mesh, scale, result).
@@ -29,7 +31,14 @@ const HEAD: &str = "sim:kepala";
 
 impl Meshes {
     /// Forget parts that have been destroyed.
-    pub fn sweep(&mut self, dom: &Dom) {
+    pub fn sweep(&mut self, dom: &Dom, assets: &mut Assets) {
+        self.morphs.retain(|id, (base, _, active)| {
+            let keep = dom.try_get(*id).is_some() && dom.text(*id, "MeshId") == base.as_ref();
+            if !keep {
+                assets.meshes.remove(active);
+            }
+            keep
+        });
         self.skins.sweep(dom);
         self.spans.retain(|id, _| dom.try_get(*id).is_some());
     }
@@ -47,6 +56,39 @@ impl Meshes {
             .clone()
     }
 
+    fn morphed(
+        &mut self,
+        dom: &Dom,
+        part: Id,
+        key: AssetKey,
+        base: &MeshData,
+        assets: &mut Assets,
+    ) -> AssetKey {
+        let Some(targets) = assets.morphs.get(&key) else {
+            return key;
+        };
+        let weights = voidcam_core::morph_weights(dom, part, targets);
+        if let Some((old, values, active)) = self.morphs.get(&part)
+            && old == &key
+            && values == &weights
+            && assets.meshes.contains_key(active)
+        {
+            return active.clone();
+        }
+        if let Some((_, _, active)) = self.morphs.remove(&part) {
+            assets.meshes.remove(&active);
+        }
+        if weights.iter().all(|w| *w == 0.0) {
+            return key;
+        }
+        let mesh = voidcam_core::morph_mesh(base, targets, &weights);
+        self.next_morph += 1;
+        let active: AssetKey = format!("sim:morph:{}", self.next_morph).into();
+        assets.meshes.insert(active.clone(), mesh.into());
+        self.morphs.insert(part, (key, weights, active.clone()));
+        active
+    }
+
     pub fn body(
         &mut self,
         dom: &Dom,
@@ -62,6 +104,7 @@ impl Meshes {
         }
         if dom.get(part).class == "MeshPart" {
             if let Some((key, data)) = find(dom, part, "MeshId", assets, warn) {
+                let key = self.morphed(dom, part, key, &data, assets);
                 if let Some((skin, missing)) = self.skins.matrices(dom, part, &data) {
                     if let Some(bone) = missing {
                         warn.once(format!(

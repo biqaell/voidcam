@@ -1,0 +1,42 @@
+{
+  "sizes": {
+    "preview": [
+      480,
+      270
+    ],
+    "final": [
+      640,
+      360
+    ]
+  },
+  "shots": [
+    {
+      "scene": "skin_probe.luau",
+      "seconds": [
+        0,
+        1
+      ]
+    },
+    {
+      "scene": "morph_probe.luau",
+      "seconds": [
+        0,
+        2
+      ]
+    },
+    {
+      "scene": "terrain_probe.luau",
+      "seconds": [
+        0,
+        1
+      ]
+    },
+    {
+      "scene": "rig_probe.luau",
+      "seconds": [
+        0,
+        1
+      ]
+    }
+  ]
+}

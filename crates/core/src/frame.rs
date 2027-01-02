@@ -65,6 +65,7 @@ pub struct Clip {
 #[derive(Debug, Default)]
 pub struct Assets {
     pub meshes: HashMap<AssetKey, Arc<MeshData>>,
+    pub morphs: HashMap<AssetKey, Arc<[crate::MorphTarget]>>,
     pub images: HashMap<AssetKey, Arc<ImageData>>,
     pub clips: HashMap<AssetKey, Arc<Clip>>,
 }

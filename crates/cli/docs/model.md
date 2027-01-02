@@ -117,3 +117,9 @@ end)
 ```
 
 Small details make objects look real: thin bevels on edges, varied sizes, and colors that are not uniform.
+
+
+The `examples/production/rig_probe.luau` fixture assigns weights from supplied
+bone spans and checks a precise ray against the mesh. This can rig procedural hoses,
+tails and similar parts. Full character skeleton inference, joint limits and skin
+weight cleanup still need rig authoring.

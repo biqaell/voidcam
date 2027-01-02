@@ -394,6 +394,15 @@ impl Query {
                 && dom.get(id).class == "MeshPart")
                 .then(|| shared.assets.meshes.get(dom.text(id, "MeshId")))
                 .flatten();
+            let morphed = mesh.and_then(|mesh| {
+                let targets = shared.assets.morphs.get(dom.text(id, "MeshId"))?;
+                let weights = voidcam_core::morph_weights(dom, id, targets);
+                weights
+                    .iter()
+                    .any(|w| *w != 0.0)
+                    .then(|| voidcam_core::morph_mesh(mesh, targets, &weights))
+            });
+            let mesh = morphed.as_ref().or(mesh.map(|data| data.as_ref()));
             let skin = mesh.and_then(|mesh| skinning.matrices(dom, id, mesh));
             let target = if skin.is_some() {
                 Affine3A::IDENTITY
@@ -416,7 +425,7 @@ impl Query {
                             .collect();
                         triangle_ray(mesh, origin, d, |i| points.get(i).copied())
                     } else {
-                        mesh_ray(mesh, origin, d, half)
+                        mesh_ray(mesh, origin, d, half, morphed.is_some())
                     }
                 }
                 Shape::Ray => entrance(origin, d, half),
@@ -457,8 +466,14 @@ impl Query {
 }
 
 /// Two-sided segment queries against rigid triangles, fitted to the same bounds as rendering.
-fn mesh_ray(data: &MeshData, origin: Vec3, delta: Vec3, half: Vec3) -> Option<(f32, Vec3)> {
-    if !bounds_intersect(origin, delta, half.max(Vec3::splat(1e-5))) {
+fn mesh_ray(
+    data: &MeshData,
+    origin: Vec3,
+    delta: Vec3,
+    half: Vec3,
+    deformed: bool,
+) -> Option<(f32, Vec3)> {
+    if !deformed && !bounds_intersect(origin, delta, half.max(Vec3::splat(1e-5))) {
         return None;
     }
     let span = data.max - data.min;

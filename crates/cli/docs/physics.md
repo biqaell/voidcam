@@ -89,3 +89,10 @@ bounds and checks both the previous and current hit positions.
 For authored contact cues, `examples/production/contact.luau` includes an overlap
 watcher that reports enter and exit once per observed pair. Use the sweep helper
 when a collider can cross a target between two frames.
+
+
+For authored ground, `examples/production/heightfield.luau` builds adjacent mesh
+patches from a height function. `heightSample` casts against their triangles to get
+both surface height and normal for planted feet and effects. The patches are
+queryable visual meshes. They do not implement Roblox voxel Terrain or physical
+collision on every triangle. The terrain probe verifies the shared boundary.

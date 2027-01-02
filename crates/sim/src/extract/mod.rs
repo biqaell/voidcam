@@ -50,7 +50,7 @@ impl Extractor {
         };
         let ids = dom.descendants(ws);
         let marks = highlights(dom, &ids, warn);
-        self.meshes.sweep(dom);
+        self.meshes.sweep(dom, assets);
         for id in ids {
             let i = dom.get(id);
             match i.class.as_str() {

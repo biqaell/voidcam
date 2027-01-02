@@ -4,6 +4,8 @@
 
 mod dom;
 mod frame;
+mod morph;
+pub use morph::*;
 mod value;
 
 pub use dom::*;

@@ -11,6 +11,7 @@ mod instance;
 mod mesh;
 mod meta;
 mod raycast;
+mod region;
 mod scale;
 mod sched;
 mod sound;
@@ -334,6 +335,7 @@ impl Runtime {
         let r = lua.create_table()?;
         constructors::install(&lua)?;
         cframe::install(&lua)?;
+        region::install(&lua)?;
         ease::install(&lua, &r)?;
         tree::install(&lua, &r)?;
         raycast::install(&lua, &r)?;
@@ -390,7 +392,9 @@ impl Runtime {
             .call(&r)?;
         let chunks: Table = lua.load(include_str!("voxel_field.luau")).eval()?;
         let terrain: mlua::Function = lua.load(include_str!("terrain.luau")).eval()?;
-        let terrain: Table = terrain.call(chunks.clone())?;
+        let expanded: mlua::Function = lua.load(include_str!("expanded_terrain.luau")).eval()?;
+        let (terrain, import_grid): (Table, mlua::Function) =
+            terrain.call((chunks.clone(), expanded))?;
         methods.set("Terrain", terrain)?;
         g.set("TerrainChunks", chunks)?;
         *state.methods.borrow_mut() = methods;
@@ -400,6 +404,31 @@ impl Runtime {
             .set_name(format!("={}", errors::PRELUDE))
             .call(&r)?;
         g.set("Timeline", timeline)?;
+        let terrain_id = state.shared.borrow().dom.reference(workspace, "Terrain");
+        if let Some(id) = terrain_id {
+            let grid = {
+                let assets = &mut state.shared.borrow_mut().assets;
+                if let Some(blobs) = assets.expanded_grids.remove(&id) {
+                    let entries = lua.create_table()?;
+                    for (key, data) in blobs {
+                        entries.set(key, lua.create_string(data)?)?;
+                    }
+                    mlua::Value::Table(entries)
+                } else if let Some(bytes) = assets.smooth_grids.remove(&id) {
+                    mlua::Value::String(lua.create_string(bytes)?)
+                } else {
+                    mlua::Value::Nil
+                }
+            };
+            if !grid.is_nil()
+                && let Err(error) = import_grid.call::<()>((I(id), grid))
+            {
+                state.warn_once(format!(
+                    "Terrain voxels could not be loaded: {}",
+                    errors::describe(&error)
+                ));
+            }
+        }
         lua.sandbox(true)?;
         // Created after the sandbox so they stay writable, like `_G` and `shared` in Roblox.
         for name in ["_G", "shared"] {

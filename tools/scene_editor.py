@@ -12,6 +12,9 @@ SCALE = 28
 FIELDS = ('x','y','z','width','height','depth','yaw')
 TRACKS = {'Transform':('x','y','z','yaw'), 'Size':('width','height','depth'), 'Color':('color',)}
 EASINGS = ('Linear','Sine','Constant')
+CAMERA = 'Camera'
+CAMERA_FIELDS = ('eye','focus','fov')
+ASSET_SUFFIXES = ('.glb','.gltf','.rbxm','.rbxmx')
 
 DEFAULT = {
     'eye':[8,7,12], 'focus':[0,1,0], 'end_eye':[6,6,10], 'end_focus':[0,1,0], 'duration':2,
@@ -34,6 +37,15 @@ def vector(values):
     return f'Vector3.new({x},{y},{z})'
 
 
+def asset_path(value):
+    if not isinstance(value,str) or any(ord(c)<32 for c in value) or '\\' in value or ':' in value:
+        raise ValueError('Use a project-relative asset path')
+    path=Path(value)
+    if path.is_absolute() or '..' in path.parts or path.suffix.lower() not in ASSET_SUFFIXES:
+        raise ValueError('Use a GLB, glTF, RBXM or RBXMX asset inside the project folder')
+    return path
+
+
 def checked_part(part):
     row={field:number(part[field]) for field in FIELDS}
     if min(row['width'],row['height'],row['depth'])<=0:
@@ -48,7 +60,12 @@ def checked_part(part):
     tracks=part.get('tracks',{})
     if not isinstance(tracks,dict) or not set(tracks)<=TRACKS.keys():
         raise ValueError('Unknown object track')
-    return dict(row,name=name,color=color,**({'tracks':tracks} if tracks else {}))
+    checked=dict(row,name=name,color=color,**({'tracks':tracks} if tracks else {}))
+    if 'asset' in part:
+        if set(tracks)-{'Transform'}:
+            raise ValueError('Imported models support the Transform track')
+        checked['asset']=asset_path(part['asset']).as_posix()
+    return checked
 
 
 def colour(value):
@@ -86,42 +103,83 @@ def keyframes(part, track, duration):
     return frames
 
 
+def camera_value(row):
+    eye,focus=vector(row['eye']),vector(row['focus'])
+    fov=number(row.get('fov',70))
+    if eye==focus or not 1<=fov<=120:
+        raise ValueError('Camera needs a distinct focus and field of view from 1 to 120 degrees')
+    return f'CFrame.lookAt({eye},{focus})',fov
+
+
+def camera_keys(scene,duration):
+    default=camera_value(scene)
+    stored=[]
+    for item in scene.get('camera_keys',[]):
+        t,easing=number(item['time']),item.get('easing','Linear')
+        if not 0<=t<=duration or easing not in EASINGS:
+            raise ValueError('Camera key time or easing is invalid')
+        stored.append((t,*camera_value(item),easing))
+    if not stored:
+        end=dict(scene,eye=scene.get('end_eye',scene['eye']),focus=scene.get('end_focus',scene['focus']))
+        return [(0,*default,'Sine'),(duration,*camera_value(end),'Linear')]
+    stored.sort(key=lambda key:key[0])
+    if len({key[0] for key in stored})!=len(stored):
+        raise ValueError('A camera track can only have one key at each time')
+    if stored[0][0]>0:
+        stored.insert(0,(0,*default,'Linear'))
+    return stored
+
+
 def export(scene):
-    eye,focus=vector(scene['eye']),vector(scene['focus'])
-    end_eye=vector(scene.get('end_eye',scene['eye']))
-    end_focus=vector(scene.get('end_focus',scene['focus']))
     duration=number(scene.get('duration',1))
-    if eye==focus or end_eye==end_focus:
-        raise ValueError('Camera position and focus must differ')
     if not 0.1<=duration<=600:
         raise ValueError('Duration must be between 0.1 and 600 seconds')
     parts=[checked_part(p) for p in scene['parts']]
     if not 1<=len(parts)<=1000:
         raise ValueError('A scene needs between 1 and 1000 parts')
     lines=[f'Stage.Duration={duration}', 'local move=Timeline.new()',
-           f'workspace.CurrentCamera.CFrame=CFrame.lookAt({eye},{focus})']
-    if (eye,focus)!=(end_eye,end_focus):
-        lines.extend([
-            'move:Keys(workspace.CurrentCamera,"CFrame",{',
-            f'    {{0,CFrame.lookAt({eye},{focus}),"Sine"}},',
-            f'    {{{duration},CFrame.lookAt({end_eye},{end_focus})}},',
-            '})',
-        ])
+           'local camera=workspace.CurrentCamera']
+    camera=camera_keys(scene,duration)
+    for index,prop in ((1,'CFrame'),(2,'FieldOfView')):
+        lines.append(f'move:Keys(camera,"{prop}",{{')
+        lines.extend(f'    {{{key[0]},{key[index]},"{key[3]}"}},' for key in camera)
+        lines.append('})')
     for part in parts:
-        r,g,b=(int(part['color'][i:i+2],16) for i in (1,3,5))
-        lines.extend([
-            'do',
-            '    local p=Instance.new("Part",workspace)',
-            '    p.Anchored=true',
-            '    p.Name='+json.dumps(part['name'],ensure_ascii=False),
-            '    p.Size='+vector([part['width'],part['height'],part['depth']]),
-            f'    p.CFrame=CFrame.new({part["x"]},{part["y"]},{part["z"]})*CFrame.Angles(0,math.rad({part["yaw"]}),0)',
-            f'    p.Color=Color3.fromRGB({r},{g},{b})',
-        ])
+        frame=track_value('Transform',part)
+        name=json.dumps(part['name'],ensure_ascii=False)
+        lines.append('do')
+        if 'asset' in part:
+            path=json.dumps(part['asset'],ensure_ascii=False)
+            lines.extend([
+                f'    local model=Stage:Import({path})',
+                f'    model.Name={name}',
+                '    for _, node in model:GetDescendants() do',
+                '        if node:IsA("BasePart") then node.Anchored=true end',
+                '    end',
+                f'    model:PivotTo({frame})',
+                '    model.Parent=workspace',
+            ])
+            if part.get('tracks',{}).get('Transform'):
+                lines.extend([
+                    '    local p=Instance.new("CFrameValue")',
+                    f'    p.Value={frame}',
+                    '    p:GetPropertyChangedSignal("Value"):Connect(function() model:PivotTo(p.Value) end)',
+                ])
+        else:
+            r,g,b=colour(part['color'])
+            size=track_value('Size',part)
+            lines.extend([
+                '    local p=Instance.new("Part",workspace)',
+                '    p.Anchored=true',
+                f'    p.Name={name}',
+                f'    p.Size={size}',
+                f'    p.CFrame={frame}',
+                f'    p.Color=Color3.fromRGB({r},{g},{b})',
+            ])
         for track in TRACKS:
             frames=keyframes(part,track,duration)
             if frames:
-                prop = 'CFrame' if track=='Transform' else track
+                prop = ('Value' if 'asset' in part else 'CFrame') if track=='Transform' else track
                 lines.append(f'    move:Keys(p,"{prop}",{{')
                 lines.extend(f'        {{{t},{value},"{easing}"}},' for t,value,easing in frames)
                 lines.append('    })')
@@ -136,6 +194,8 @@ class Editor:
         self.exe=exe
         self.scene=json.loads(json.dumps(DEFAULT))
         self.active=1
+        self.project=None
+        self.preview_script=None
         self.preview_dir=tempfile.TemporaryDirectory(prefix='voidcam-editor-')
         self.process=None
         self.preview_time=0
@@ -145,13 +205,13 @@ class Editor:
         toolbar=ttk.Frame(root,padding=8)
         toolbar.pack(fill='x')
         actions=[('Open',self.open),('Save',self.save),('Export Luau',self.save_luau),
-                 ('Add block',self.add),('Remove',self.remove),('Preview',self.preview)]
+                 ('Add block',self.add),('Import model',self.import_model),('Remove',self.remove),('Preview',self.preview)]
         for label,action in actions:
             ttk.Button(toolbar,text=label,command=action).pack(side='left',padx=3)
         panel=ttk.Frame(root,padding=8)
         panel.pack(side='right',fill='y')
         self.variables={}
-        for name in ('name',*FIELDS,'color','eye','focus','end_eye','end_focus','duration','preview_time'):
+        for name in ('name',*FIELDS,'color','eye','focus','end_eye','end_focus','fov','duration','preview_time'):
             ttk.Label(panel,text=name.capitalize()).pack(anchor='w')
             variable=tk.StringVar()
             self.variables[name]=variable
@@ -166,10 +226,10 @@ class Editor:
         self.canvas.bind('<B1-Motion>',self.drag)
         keys=ttk.Frame(root,padding=8)
         keys.pack(fill='x')
-        ttk.Label(keys,text='Object keys').pack(side='left',padx=(0,8))
-        selector=ttk.Combobox(keys,textvariable=self.track,values=list(TRACKS),state='readonly',width=11)
-        selector.pack(side='left')
-        selector.bind('<<ComboboxSelected>>',lambda event:self.refresh_keys())
+        ttk.Label(keys,text='Track keys').pack(side='left',padx=(0,8))
+        self.selector=ttk.Combobox(keys,textvariable=self.track,values=list(TRACKS),state='readonly',width=11)
+        self.selector.pack(side='left')
+        self.selector.bind('<<ComboboxSelected>>',lambda event:self.refresh_keys())
         ttk.Combobox(keys,textvariable=self.easing,values=EASINGS,state='readonly',width=10).pack(side='left')
         ttk.Button(keys,text='Add / replace at preview time',command=self.store_key).pack(side='left',padx=4)
         ttk.Button(keys,text='Remove key',command=self.drop_key).pack(side='left')
@@ -190,12 +250,18 @@ class Editor:
             if name in ('eye','focus','end_eye','end_focus'):
                 base = 'eye' if name.endswith('eye') else 'focus'
                 variable.set(', '.join(map(str,self.scene.get(name,self.scene[base]))))
+            elif name=='fov':
+                variable.set(self.scene.get('fov',70))
             elif name=='duration':
                 variable.set(self.scene.get('duration',1))
             elif name=='preview_time':
                 variable.set(self.preview_time)
             else:
                 variable.set(part[name])
+        available=('Transform',CAMERA) if 'asset' in part else (*TRACKS,CAMERA)
+        self.selector.configure(values=available)
+        if self.track.get() not in available:
+            self.track.set('Transform')
         self.draw()
         self.refresh_keys()
 
@@ -213,7 +279,7 @@ class Editor:
             w,d=part['width']/2,part['depth']/2
             points=[self.coordinates(part['x']+x*cos+z*sin,part['z']-x*sin+z*cos)
                     for x,z in [(-w,-d),(w,-d),(w,d),(-w,d)]]
-            self.canvas.create_polygon(*[n for xy in points for n in xy],fill=part['color'],
+            self.canvas.create_polygon(*[n for xy in points for n in xy],fill=part['color'],stipple='gray50' if 'asset' in part else '',
                 outline='#fbc17b' if i==self.active else '#131b25',width=2,tags=(f'part{i}',))
         eye=self.scene['eye']
         focus=self.scene['focus']
@@ -243,9 +309,10 @@ class Editor:
     def apply(self):
         try:
             current={name:v.get() for name,v in self.variables.items()}
-            part=checked_part(dict(current,tracks=self.scene['parts'][self.active].get('tracks',{})))
+            part=checked_part(dict(self.scene['parts'][self.active],**current))
             camera={name:list(map(number,current[name].split(','))) for name in ('eye','focus','end_eye','end_focus')}
             camera['duration']=number(current['duration'])
+            camera['fov']=number(current['fov'])
             preview_time=number(current['preview_time'])
             if not 0<=preview_time<camera['duration']:
                 raise ValueError('Preview time must lie inside the scene')
@@ -262,6 +329,8 @@ class Editor:
 
     def active_keys(self):
         part=self.scene['parts'][self.active]
+        if self.track.get()==CAMERA:
+            return self.scene.get('camera_keys',[])
         return part.get('tracks',{}).get(self.track.get(),[])
 
     def refresh_keys(self):
@@ -276,10 +345,16 @@ class Editor:
             if not 0<=t<number(self.scene.get('duration',1)):
                 raise ValueError('Key time must lie inside the scene')
             key={'time':t,'easing':self.easing.get()}
-            key.update({f:self.variables[f].get() for f in TRACKS[track]})
-            track_value(track,key)
-            part=self.scene['parts'][self.active]
-            keys=part.setdefault('tracks',{}).setdefault(track,[])
+            if track==CAMERA:
+                key.update({f:list(map(number,self.variables[f].get().split(','))) for f in ('eye','focus')})
+                key['fov']=number(self.variables['fov'].get())
+                camera_value(key)
+                keys=self.scene.setdefault('camera_keys',[])
+            else:
+                key.update({f:self.variables[f].get() for f in TRACKS[track]})
+                track_value(track,key)
+                part=self.scene['parts'][self.active]
+                keys=part.setdefault('tracks',{}).setdefault(track,[])
             keys[:]=sorted([k for k in keys if k['time']!=t]+[key],key=lambda k:k['time'])
             self.preview_time=t
             self.refresh_keys()
@@ -299,8 +374,9 @@ class Editor:
             key=self.active_keys()[selection[0]]
             self.preview_time=key['time']
             self.variables['preview_time'].set(self.preview_time)
-            for field in TRACKS[self.track.get()]:
-                self.variables[field].set(key[field])
+            for field in CAMERA_FIELDS if self.track.get()==CAMERA else TRACKS[self.track.get()]:
+                value=key[field]
+                self.variables[field].set(', '.join(map(str,value)) if isinstance(value,list) else value)
             self.easing.set(key['easing'])
 
     def add(self):
@@ -308,6 +384,26 @@ class Editor:
             self.scene['parts'].append(dict(DEFAULT['parts'][1],name='New block',x=2))
             self.active=len(self.scene['parts'])-1
             self.fields()
+
+    def import_model(self):
+        chosen=filedialog.askopenfilename(
+            initialdir=self.project,filetypes=[('3D models',' '.join('*'+ext for ext in ASSET_SUFFIXES))])
+        if not chosen:
+            return
+        source=Path(chosen).resolve()
+        project=self.project or source.parent
+        try:
+            relative=asset_path(source.relative_to(project).as_posix())
+            if not source.is_file():
+                raise ValueError('Model file is missing')
+            model=checked_part(dict(DEFAULT['parts'][1],name=source.stem[:80],asset=relative.as_posix()))
+            if self.apply() and len(self.scene['parts'])<1000:
+                self.scene['parts'].append(model)
+                self.project=project
+                self.active=len(self.scene['parts'])-1
+                self.fields()
+        except (ValueError,OSError):
+            self.status.set('Choose a supported model inside the scene folder')
 
     def remove(self):
         if len(self.scene['parts'])>1:
@@ -322,30 +418,44 @@ class Editor:
                 scene=json.loads(Path(path).read_text(encoding='utf-8-sig'))
                 export(scene)
                 self.scene=dict(scene,parts=[checked_part(p) for p in scene['parts']])
+                self.project=Path(path).resolve().parent
                 self.active=0
                 self.preview_time=0
                 self.fields()
             except (OSError,ValueError,TypeError,KeyError) as error:
                 messagebox.showerror('Unable to open scene',str(error))
 
-    def write(self, extension, content):
-        path=filedialog.asksaveasfilename(defaultextension=extension)
+    def write(self, extension):
+        path=filedialog.asksaveasfilename(defaultextension=extension,initialdir=self.project)
         if path:
             try:
-                destination=Path(path)
+                destination=Path(path).resolve()
+                scene=dict(self.scene,parts=[p.copy() for p in self.scene['parts']])
+                for part in scene['parts']:
+                    if 'asset' in part:
+                        source=(self.project/asset_path(part['asset'])).resolve(strict=True)
+                        try:
+                            part['asset']=source.relative_to(destination.parent).as_posix()
+                        except ValueError as error:
+                            raise ValueError('Save beside the model assets or in an ancestor folder') from error
+                code=export(scene)
+                content=code if extension=='.luau' else json.dumps(scene,indent=2)+'\n'
                 with tempfile.TemporaryDirectory(dir=destination.parent) as folder:
                     staged=Path(folder)/destination.name
                     staged.write_text(content,encoding='utf8')
                     staged.replace(destination)
+                if extension=='.json':
+                    self.project=destination.parent
+                    self.scene=scene
                 self.status.set(f'Saved {destination.name}')
-            except OSError as error:
+            except (OSError,ValueError,KeyError,TypeError) as error:
                 messagebox.showerror('Unable to save scene',str(error))
 
     def save(self):
-        self.write('.json',json.dumps(self.scene,indent=2)+'\n')
+        self.write('.json')
 
     def save_luau(self):
-        self.write('.luau',export(self.scene))
+        self.write('.luau')
 
     def preview(self):
         if self.process is not None:
@@ -360,17 +470,21 @@ class Editor:
             return
         temp=Path(self.preview_dir.name)
         (temp/'preview.png').unlink(missing_ok=True)
-        (temp/'scene.luau').write_text(code,encoding='utf8')
-        self.log=(temp/'preview.log').open('wb')
+        self.log=None
         try:
-            self.process=subprocess.Popen([self.exe,'shot',temp/'scene.luau','--time',str(self.preview_time),
+            with tempfile.NamedTemporaryFile(mode='w',encoding='utf8',dir=self.project or temp,
+                                             prefix='.voidcam-preview-',suffix='.luau',delete=False) as source:
+                self.preview_script=Path(source.name)
+                source.write(code)
+            self.log=(temp/'preview.log').open('wb')
+            self.process=subprocess.Popen([self.exe,'shot',self.preview_script,'--time',str(self.preview_time),
                 '--size','640x360','-o',temp/'preview.png'],stdout=self.log,stderr=subprocess.STDOUT,
                 creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
         except OSError as error:
-            self.log.close()
+            self.clean_preview()
             self.status.set(str(error))
             return
-        self.status.set('Rendering preview?')
+        self.status.set('Rendering preview')
         self.root.after(100,self.poll)
 
     def poll(self):
@@ -379,7 +493,7 @@ class Editor:
             self.root.after(100,self.poll)
             return
         self.process=None
-        self.log.close()
+        self.clean_preview()
         temp=Path(self.preview_dir.name)
         if code or not (temp/'preview.png').is_file():
             self.status.set((temp/'preview.log').read_text(errors='replace')[-300:])
@@ -392,11 +506,19 @@ class Editor:
         label.pack()
         self.status.set('Preview ready')
 
+    def clean_preview(self):
+        if self.log is not None:
+            self.log.close()
+            self.log=None
+        if self.preview_script is not None:
+            self.preview_script.unlink(missing_ok=True)
+            self.preview_script=None
+
     def close(self):
         if self.process is not None:
             self.process.terminate()
             self.process.wait()
-            self.log.close()
+            self.clean_preview()
         self.preview_dir.cleanup()
         self.root.destroy()
 

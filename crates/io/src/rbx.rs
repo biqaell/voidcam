@@ -49,6 +49,9 @@ pub fn load(path: &Path, dom: &mut Dom, assets: &mut Assets) -> Result<Loaded> {
     }
     for (at, id) in order {
         if let Some(item) = file.get_by_ref(at) {
+            if item.class == "Terrain" {
+                load_grid(assets, id, item, &mut warn);
+            }
             fill(dom, id, item, &ids, &mut warn);
         }
     }
@@ -57,6 +60,49 @@ pub fn load(path: &Path, dom: &mut Dom, assets: &mut Assets) -> Result<Loaded> {
         roots,
         warnings: warn.list,
     })
+}
+
+fn load_grid(assets: &mut Assets, id: Id, item: &rbx_dom_weak::Instance, warn: &mut Warnings) {
+    const MAX_GRID: usize = 64 << 20;
+    if let Some(Variant::AssetContentMap(map)) =
+        item.properties.get(&"VoxelGridAssetContentMap".into())
+    {
+        if map.bundle_asset_id().is_some() {
+            warn.once("terrain-bundle", || {
+                "Terrain bundle references are not loaded. Export a local place with inline terrain"
+                    .into()
+            });
+        }
+        if !map.is_empty() {
+            let total = map
+                .iter()
+                .map(|(_, blob)| AsRef::<[u8]>::as_ref(blob).len())
+                .sum::<usize>();
+            if total <= MAX_GRID {
+                assets.expanded_grids.insert(
+                    id,
+                    map.iter()
+                        .map(|(key, blob)| (key.clone(), AsRef::<[u8]>::as_ref(blob).to_vec()))
+                        .collect(),
+                );
+            } else {
+                warn.once("grid-limit", || {
+                    "Expanded Terrain exceeds the 64 MiB import budget".into()
+                });
+            }
+            return;
+        }
+    }
+    if let Some(Variant::BinaryString(grid)) = item.properties.get(&"SmoothGrid".into()) {
+        let grid: &[u8] = grid.as_ref();
+        if (3..=MAX_GRID).contains(&grid.len()) {
+            assets.smooth_grids.insert(id, grid.to_vec());
+        } else if grid.len() > MAX_GRID {
+            warn.once("grid-limit", || {
+                "Terrain SmoothGrid exceeds the 64 MiB import budget".into()
+            });
+        }
+    }
 }
 
 fn fill(
@@ -73,6 +119,12 @@ fn fill(
     for (name, value) in sorted {
         let name = name.as_str();
         match (name, value) {
+            ("SmoothGrid", Variant::BinaryString(_))
+            | ("VoxelGridAssetContentMap", Variant::AssetContentMap(_))
+                if class == "Terrain" =>
+            {
+                continue;
+            }
             ("Attributes", Variant::Attributes(list)) => {
                 for (key, value) in list {
                     let Some(v) = props::from_attribute(value) else {

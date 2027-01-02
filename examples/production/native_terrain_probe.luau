@@ -2,6 +2,26 @@ Stage.Duration=2
 local V,C=Vector3.new,CFrame.new
 local terrain=assert(workspace.Terrain)
 assert(terrain:IsA("Terrain"))
+local region=Region3.new(V(-3,.1,.1),V(3,3.5,3.5)):ExpandToGrid(4)
+assert(typeof(region)=="Region3" and region.Size==V(8,4,4))
+local m,o=terrain:ReadVoxels(region,4)
+assert(m[1][1][1]==Enum.Material.Air and o[2][1][1]==0)
+m[1][1][1],o[1][1][1]=Enum.Material.Water,1
+m[2][1][1],o[2][1][1]=Enum.Material.Grass,.25
+terrain:WriteVoxels(region,4,m,o)
+m,o=terrain:ReadVoxels(region,4)
+assert(m[1][1][1]==Enum.Material.Water and o[1][1][1]==1)
+assert(m[2][1][1]==Enum.Material.Grass and o[2][1][1]==.25)
+local onlyLand=RaycastParams.new()
+onlyLand.IgnoreWater=true
+local water=assert(workspace:Raycast(V(-2,10,2),V(0,-20,0)))
+assert(water.Material==Enum.Material.Water and water.Instance==terrain)
+assert(not workspace:Raycast(V(-2,10,2),V(0,-20,0),onlyLand))
+assert(not workspace:Raycast(V(2,10,2),V(0,-20,0)))
+m[1][1][1],o[2][1][1]=Enum.Material.Rock,2
+assert(not pcall(terrain.WriteVoxels,terrain,region,4,m,o))
+assert(terrain:ReadVoxels(region,4)[1][1][1]==Enum.Material.Water)
+terrain:Clear()
 assert(not workspace:Raycast(V(0,10,0),V(0,-20,0)),"An empty Terrain is not a collider")
 terrain:FillBlock(C(0,2,0),V(24,4,24),Enum.Material.Rock)
 terrain:FillBlock(C(0,6,0),V(16,4,16),Enum.Material.Slate)

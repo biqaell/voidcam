@@ -6,8 +6,8 @@ that get no shadow because there are too many are only warned about by `shot` an
 | Not available yet | Instead |
 |---|---|
 | `rbxassetid://`, downloads of any kind | Save the file in the project folder |
-| Arbitrary automatic rigging and built-in characters | T-pose biped fitting helper, rigged GLB, or your own Motor6D/Bone |
-| `UnionOperation` and automatic Terrain decoding in place import | `Mesh:Boolean`, legacy SmoothGrid converter, authored Terrain fills or heightfield meshes |
+| Arbitrary automatic rigging and built-in characters | T-pose and open A-pose biped fitting helper, rigged GLB, or your own Motor6D/Bone |
+| `UnionOperation` and bundle-only Terrain and custom Terrain material slots | `Mesh:Boolean`, local places with inline voxel data, authored Terrain fills or heightfield meshes |
 | Shadows from `SurfaceLight` | `SpotLight` or `PointLight` with `Shadows = true` (topic `lighting`) |
 | Cubemaps, reflections of things outside the picture | The `Reflections` attribute mirrors what is on screen (topic `lighting`); the rest shows the sky |
 | Skybox images, clouds, sun rays | Gradient sky, `Atmosphere`, particles, a large `Unlit` mesh |
@@ -17,7 +17,7 @@ that get no shadow because there are too many are only warned about by `shot` an
 | `SurfaceGui`, `ViewportFrame`, `VideoFrame` | `Decal`, `Texture`, `BillboardGui` |
 | Spatial occlusion, HRTF and `SoundEffect` | Camera-relative balance via `SpatialSound`; `Reverb` in `Synth` |
 | FaceControls on Roblox heads without GLB targets | Map GLB target names to FaceControls or drive MeshPart morph attributes |
-| Native `Players`, `UserInputService` and Roblox networking or `DataStore` | Capture keyboard input through the loopback rehearsal tool and replay on the virtual clock |
+| Native `Players`, `UserInputService` and Roblox networking or `DataStore` | Capture keyboard, mouse or XInput movement through the loopback rehearsal tool and replay on the virtual clock |
 
 Properties that are accepted but have no effect yet give a warning once, for example `Camera.ProjectionType`,
 `MaterialVariant`, `Decal.NormalMap`, `ParticleEmitter.WarpEnabled`, `Sound.LoopRegion`, `Sky.SunAngularSize`, and the LUT in

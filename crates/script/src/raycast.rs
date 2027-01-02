@@ -390,6 +390,13 @@ impl Query {
         let mut closest = f32::INFINITY;
         let mut best = None;
         for id in self.candidates(dom, workspace, params)? {
+            if params.ignore_water
+                && dom.enum_name(id, "Material") == "Water"
+                && std::iter::successors(dom.get(id).parent, |&parent| dom.get(parent).parent)
+                    .any(|parent| dom.get(parent).class == "Terrain")
+            {
+                continue;
+            }
             let mesh = (params.exact_meshes && dom.get(id).class == "MeshPart")
                 .then(|| shared.assets.meshes.get(dom.text(id, "MeshId")))
                 .flatten();

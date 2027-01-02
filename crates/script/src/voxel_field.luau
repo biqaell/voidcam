@@ -11,7 +11,7 @@ local faces = {
     {V(0,0,1),{V(0,0,1),V(1,0,1),V(1,1,1),V(0,1,1)}},
 }
 
-function field.new(parent, origin, step, size, material)
+function field.new(parent, origin, step, size, material, queryCells)
     assert(step>0 and step<1000)
     for _,n in {size.X,size.Y,size.Z} do assert(n%1==0 and n>=1 and n<=32) end
     assert(size.X*size.Y*size.Z<=8192)
@@ -72,6 +72,7 @@ function field.new(parent, origin, step, size, material)
             surface.Name="VoxelSurface"
             surface.Material=material or Enum.Material.Rock
             surface.Anchored,surface.CanCollide=true,false
+            if queryCells or material == Enum.Material.Water then surface.CanQuery = false end
         end
         local collision=Instance.new("Model")
         collision.Name="VoxelColliders"
@@ -87,6 +88,8 @@ function field.new(parent, origin, step, size, material)
                         box.CFrame=C(origin+V(x+.5,(first+y)*.5,z+.5)*step)
                         box.Anchored,box.Transparency,box.CastShadow,box.CanQuery=true,1,false,false
                         box.Material=material or Enum.Material.Rock
+                        box.CanQuery = queryCells == true or material == Enum.Material.Water
+                        box.CanCollide = material ~= Enum.Material.Water
                         first=nil
                     end
                 end

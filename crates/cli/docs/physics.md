@@ -106,20 +106,27 @@ Roblox Terrain handling separate. The voxel probe checks a rigid body before and
 after excavation and verifies the new surface with exact queries.
 
 
-### Local Terrain fills
+### Local Terrain
 
-Use `workspace.Terrain:FillBlock(cf, size, material)`,
-`:FillBall(center, radius, material)` or `:Clear()` in authored scenes. Fills
-sample 4-stud voxel centres, accept rotated block frames and use Air to carve.
-The visible chunk surface is a queryable mesh and invisible voxel columns support
-rigid bodies. A cast returns the Terrain instance and the surface material. Imported Roblox
-voxel storage, smooth occupancy, water and ReadVoxels/WriteVoxels are pending.
+Use `workspace.Terrain:FillBlock(cf, size, material)`, `:FillBall(center, radius, material)`
+or `:Clear()`. Fills sample four-stud voxel centres, accept rotated block frames and use
+Air to carve. `ReadVoxels(region, 4)` and `WriteVoxels(region, 4, materials, occupancy)`
+exchange nested arrays in X, Y, Z axis order. Use `Region3:ExpandToGrid(4)` as needed.
+Writes check each array before editing. Each operation is limited to 32,768 cells.
+Occupancy remains fractional in the arrays. Preview surfaces and collisions use a
+0.5 threshold. Standalone water is queryable, non-solid, and skipped by
+`RaycastParams.IgnoreWater`. A cast against native Terrain returns the Terrain instance.
 
+Legacy SmoothGrid and inline Expanded Terrain VXFG v2 in local `.rbxl` and `.rbxlx`
+places open into the same editable store before scene scripts start. Import is limited
+to 131,072 non-air cells. Expanded level-3 chunks provide voxel data. Coarser copies are
+skipped. Bundle references and custom material slots require an external workflow.
+The preview uses four-stud geometry. Additional liquid in a solid voxel, Roblox's
+smooth surface reconstruction and round-trip saving into Studio are outside this
+implementation.
 
-To bring in a legacy Studio file, run
-`python tools/import_smoothgrid.py saved-place.rbxlx terrain_fill.luau`, then call
-`require("./terrain_fill")(workspace.Terrain)` in your scene. A raw legacy payload
-is accepted too. The converter uses solid occupancy of at least 0.5 by default.
-It reports skipped water cells and rejects expanded asset-backed Terrain.
-The source place is read only. See the
+Use `python tools/import_smoothgrid.py saved-place.rbxlx terrain_fill.luau` for a
+standalone module that can be placed under another scene. This older standalone
+converter makes solid meshes from a configurable occupancy threshold, skips water,
+and accepts a raw legacy payload. See the
 [legacy SmoothGrid specification](https://github.com/checkraisefold/rbx-dom/blob/terrain/docs/smooth-grid.md).

@@ -69,6 +69,8 @@ pub struct Assets {
     pub morphs: HashMap<AssetKey, Arc<[crate::MorphTarget]>>,
     pub images: HashMap<AssetKey, Arc<ImageData>>,
     pub clips: HashMap<AssetKey, Arc<Clip>>,
+    pub smooth_grids: HashMap<crate::Id, Vec<u8>>,
+    pub expanded_grids: HashMap<crate::Id, Vec<(String, Vec<u8>)>>,
 }
 
 /// Texture properties that hold numbers rather than color, and are therefore read without sRGB.

@@ -236,7 +236,6 @@ end
 local measure = "compute the position from CFrame and Size"
 PhysicalProperties = unsupported("PhysicalProperties", "mass and friction follow Material")
 Ray = unsupported("Ray", measure)
-Region3 = unsupported("Region3", measure)
 
 ---------------------------------------------------------------- require
 

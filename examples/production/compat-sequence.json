@@ -25,6 +25,13 @@
       ]
     },
     {
+      "scene": "apose_probe.luau",
+      "seconds": [
+        0,
+        2
+      ]
+    },
+    {
       "scene": "captured_session_probe.luau",
       "seconds": [
         0,

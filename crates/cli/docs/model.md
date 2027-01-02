@@ -130,3 +130,13 @@ For upright T-poses, `examples/production/humanoid_rig.luau` estimates a
 rig with its bones. Supply measured landmark positions to correct assumptions
 about limb proportions. The humanoid fixture verifies that the arm follows the
 inferred shoulder. Non-T-pose geometry, fingers and cleanup still need authoring.
+
+
+## Local biped fitting
+
+Use `examples/production/humanoid_rig.luau` for an upright T-pose or open A-pose mesh.
+It estimates upper-limb placement from the mesh outline and accepts named joint and
+hand-tip landmarks when the default fit needs correction. The T-pose and A-pose
+probes verify that the weighted skin moves with the intended shoulder through
+posed mesh raycasts. Keep hands clear of the torso and legs for automatic fitting.
+Asymmetric or closed rest poses need manually supplied landmarks and weight review.

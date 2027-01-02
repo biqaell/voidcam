@@ -56,13 +56,18 @@ camera.CFrame = CFrame.lookAt(Vector3.new(0, 6, 18), Vector3.new(0, 2, 0))
 ## Local editor and fixture set
 
 Run `python tools/scene_editor.py --exe target/release/voidcam.exe` from the Voidcam
-checkout on a desktop with Tk installed. Use the top view to position blocks or edit
-their transform, dimensions, colour, camera start and end, and preview time in the form. Save the editable JSON
-or export a Luau scene. Preview calls `voidcam shot` in a temporary project.
-The editor currently handles authored block sets. Arbitrary imports and rig editing still use Luau and external asset tools.
-Choose Transform, Size, or Color under Object keys, enter a Preview time, then
-add a key with the values currently in the form. Use Apply for the base pose.
-Double-click a key to load its form values and change the preview time.
+checkout on a desktop with Tk installed. Position blocks in the top view or use the
+form for transform, dimensions, colour, camera and preview time. Import a GLB, glTF,
+RBXM or RBXMX under the scene folder. Imported models retain their materials and
+use a transform track. The preview shows their actual geometry; the top view uses
+a placement proxy. Keep the files the asset references inside the project as well.
+Save editable JSON or export Luau next to the assets or in an ancestor folder.
+
+Choose Transform, Size, Color or Camera under Track keys. Set the preview time and
+save the values currently in the form as a key. The Camera track keys viewpoint,
+focus and field of view. Use Apply for the base pose or double-click a key to load
+its values into the form. Scenes without camera keys retain start/end interpolation.
+Preview calls `voidcam shot` at the requested time.
 
 The examples under `examples/production` include animated faces, exact mesh casts,
 editable voxel chunks, and a deterministic local session replay. The replay
@@ -74,7 +79,10 @@ player leaves. It runs in the scene clock and opens no network sockets.
 
 Start `python tools/session_relay.py host --record captured_input.luau` and open
 two clients with `python tools/session_relay.py client --name Amber` and a different
-name for the second player. Use WASD or arrow keys while a client window has focus.
+name for the second player. With the client focused, use WASD, arrow keys or drag away
+from the centre of the pad. On Windows, pass `--gamepad 0` (slot 0 to 3) to use an
+XInput-compatible controller's left stick. Keyboard overrides the mouse, which overrides
+the stick. Losing focus stops movement.
 Clients receive snapshots from one authoritative loopback server. The host rejects
 stale sequence numbers and records inputs received on its clock. Stop the host
 with Ctrl+C to save its input log, then provide that log to

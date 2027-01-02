@@ -1,11 +1,13 @@
-"""Loopback player replication and keyboard capture for local Voidcam rehearsals."""
+"""Loopback player replication and device capture for local Voidcam rehearsals."""
 import argparse
+import ctypes
 import json
 import math
 from pathlib import Path
 import secrets
 import socket
 import socketserver
+import sys
 import threading
 import time
 import tkinter as tk
@@ -128,49 +130,119 @@ class Client:
         return self.send('input',move=[dx,dz],seq=self.seq)
 
 
-def keyboard_window(client,name):
+def direction(dx,dz,deadzone=0.):
+    magnitude=math.hypot(dx,dz)
+    if magnitude<=deadzone:
+        return 0.,0.
+    strength=(min(magnitude,1.)-deadzone)/(1.-deadzone)
+    return round(dx/magnitude*strength,4),round(dz/magnitude*strength,4)
+
+
+class XInputState(ctypes.Structure):
+    # XINPUT_STATE starts with a packet number followed by XINPUT_GAMEPAD.
+    _fields_=[('packet',ctypes.c_uint32),('buttons',ctypes.c_uint16),
+              ('left_trigger',ctypes.c_uint8),('right_trigger',ctypes.c_uint8),
+              ('lx',ctypes.c_int16),('ly',ctypes.c_int16),
+              ('rx',ctypes.c_int16),('ry',ctypes.c_int16)]
+
+
+def controller_reader(slot):
+    if sys.platform!='win32':
+        raise ValueError('XInput controllers require Windows')
+    for library in ('xinput1_4.dll','xinput9_1_0.dll'):
+        try:
+            get_state=ctypes.WinDLL(library,winmode=0x800).XInputGetState
+            break
+        except (OSError,AttributeError):
+            continue
+    else:
+        raise ValueError('No system XInput library found')
+    get_state.argtypes=(ctypes.c_uint32,ctypes.POINTER(XInputState))
+    get_state.restype=ctypes.c_uint32
+    snapshot=XInputState()
+
+    def read():
+        if get_state(slot,ctypes.byref(snapshot)):
+            return None
+        return direction(snapshot.lx/32768,-snapshot.ly/32768,.24)
+
+    return read
+
+
+def input_window(client,name,read_controller=None):
     root=tk.Tk()
     root.title(f'Voidcam Input - {name}')
     canvas=tk.Canvas(root,width=400,height=400,bg='#222b38')
     canvas.pack()
-    hint=tk.StringVar(value='Use WASD or arrow keys while this window has focus')
+    hint=tk.StringVar(value='WASD, arrows or drag relative to the center. Keep this window focused.')
     tk.Label(root,textvariable=hint,padx=8,pady=8).pack()
     keys=set()
+    mouse=None
+    active=False
+    sent=(0,0)
+    next_snapshot=0.
+    size=400
 
-    def update_direction():
-        dx=sum(DIRECTIONS[key][0] for key in keys)
-        dz=sum(DIRECTIONS[key][1] for key in keys)
-        client.move(max(-1,min(1,dx)),max(-1,min(1,dz)))
+    def update_direction(move):
+        nonlocal sent
+        if move!=sent:
+            state=client.move(*move)
+            sent=move
+            return state
 
     def key(event,pressed):
         k=event.keysym
-        if k not in DIRECTIONS or (k in keys)==pressed:
-            return
-        keys.add(k) if pressed else keys.discard(k)
-        try:
-            update_direction()
-        except (OSError, ValueError) as error:
-            hint.set(str(error))
+        if k in DIRECTIONS:
+            keys.add(k) if pressed else keys.discard(k)
+
+    def pointer(event):
+        nonlocal mouse
+        canvas.focus_set()
+        mouse=direction((event.x-size/2)/100,(event.y-size/2)/100,.1)
+
+    def release(_):
+        nonlocal mouse
+        mouse=None
+
+    def focus(_):
+        nonlocal active
+        active=True
 
     def blur(_):
-        if keys:
-            keys.clear()
-            try:
-                update_direction()
-            except (OSError,ValueError):
-                pass
+        nonlocal active,mouse
+        active=False
+        mouse=None
+        keys.clear()
+        try:
+            update_direction((0,0))
+        except (OSError,ValueError):
+            pass
 
     def repaint():
+        nonlocal next_snapshot
         try:
-            state=client.send('snapshot')
-            canvas.delete('all')
-            for label,(x,z) in state['players'].items():
-                cx,cy=200+x*22,200+z*22
-                canvas.create_oval(cx-9,cy-9,cx+9,cy+9,fill='#ed9f61' if label==name else '#83abd1')
-                canvas.create_text(cx,cy-16,text=label,fill='white')
+            gamepad=read_controller() if read_controller and active else None
+            if keys:
+                dx=sum(DIRECTIONS[key][0] for key in keys)
+                dz=sum(DIRECTIONS[key][1] for key in keys)
+                requested=direction(dx,dz)
+            else:
+                requested=mouse or gamepad or (0,0)
+            state=update_direction(requested)
+            now=time.monotonic()
+            if state is None and now>=next_snapshot:
+                state=client.send('snapshot')
+            if state is not None and now>=next_snapshot:
+                next_snapshot=now+.07
+                canvas.delete('all')
+                canvas.create_oval(191,191,209,209,outline='#5d7089')
+                for label,(x,z) in state['players'].items():
+                    cx,cy=200+x*22,200+z*22
+                    canvas.create_oval(cx-9,cy-9,cx+9,cy+9,fill='#ed9f61' if label==name else '#83abd1')
+                    canvas.create_text(cx,cy-16,text=label,fill='white')
         except (OSError,ValueError) as error:
             hint.set(str(error))
-        root.after(70,repaint)
+        root.after(20,repaint)
 
     def close():
         try:
@@ -181,7 +253,11 @@ def keyboard_window(client,name):
 
     root.bind('<KeyPress>',lambda event:key(event,True))
     root.bind('<KeyRelease>',lambda event:key(event,False))
+    root.bind('<FocusIn>',focus)
     root.bind('<FocusOut>',blur)
+    canvas.bind('<ButtonPress-1>',pointer)
+    canvas.bind('<B1-Motion>',pointer)
+    canvas.bind('<ButtonRelease-1>',release)
     root.protocol('WM_DELETE_WINDOW',close)
     root.after(0,repaint)
     root.mainloop()
@@ -201,9 +277,14 @@ def main():
     parser.add_argument('--port',type=int,default=49781)
     parser.add_argument('--name',default='Player')
     parser.add_argument('--record',type=Path,help='Write a Luau input log at host shutdown')
+    parser.add_argument('--gamepad',type=int,choices=range(4),help='Read the left stick of a Windows XInput slot')
     args=parser.parse_args()
     if args.mode=='client':
-        keyboard_window(Client(args.port,args.name),args.name)
+        try:
+            read=controller_reader(args.gamepad) if args.gamepad is not None else None
+        except ValueError as error:
+            parser.error(str(error))
+        input_window(Client(args.port,args.name),args.name,read)
         return
     with Relay(args.port) as host:
         print(f'Session listening on 127.0.0.1:{host.server_address[1]}',flush=True)

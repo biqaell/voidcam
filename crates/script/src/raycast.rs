@@ -1,6 +1,7 @@
 //! Segment queries against the live scene, including edits before the next physics tick.
 use crate::cframe::{CF, parts};
 use crate::instance::I;
+use crate::triangle_cast::{self, Contact, Sweep};
 use crate::types::{V3, enum_from, enum_item, to_lua};
 use crate::{fail, meta, state, virtuals};
 use mlua::{
@@ -389,9 +390,7 @@ impl Query {
         let mut closest = f32::INFINITY;
         let mut best = None;
         for id in self.candidates(dom, workspace, params)? {
-            let mesh = (params.exact_meshes
-                && matches!(self.shape, Shape::Ray)
-                && dom.get(id).class == "MeshPart")
+            let mesh = (params.exact_meshes && dom.get(id).class == "MeshPart")
                 .then(|| shared.assets.meshes.get(dom.text(id, "MeshId")))
                 .flatten();
             let morphed = mesh.and_then(|mesh| {
@@ -414,20 +413,27 @@ impl Query {
             let origin = Vec3::from(frame.translation);
             let d = inverse.transform_vector3(delta);
             let half = dom.vec3(id, "Size", Vec3::ONE) * 0.5;
-            let hit = match self.shape {
-                Shape::Ray if mesh.is_some() => {
-                    let mesh = mesh.unwrap();
-                    if let Some((matrices, _)) = &skin {
-                        let points: Vec<_> = mesh
-                            .vertices
-                            .iter()
-                            .map(|v| voidcam_sim::skin_position(v, matrices))
-                            .collect();
-                        triangle_ray(mesh, origin, d, |i| points.get(i).copied())
-                    } else {
-                        mesh_ray(mesh, origin, d, half, morphed.is_some())
-                    }
+            if let Some(mesh) = mesh {
+                if let Some(Sweep { t, point, normal }) = mesh_cast(
+                    self.shape,
+                    mesh,
+                    frame,
+                    d,
+                    half,
+                    skin.as_ref().map(|(m, _)| m.as_slice()),
+                    morphed.is_some(),
+                ) && t < closest
+                {
+                    closest = t;
+                    best = Some((
+                        id,
+                        target.transform_point3(point),
+                        target.transform_vector3(normal),
+                    ));
                 }
+                continue;
+            }
+            let hit = match self.shape {
                 Shape::Ray => entrance(origin, d, half),
                 Shape::Box(size) => boxes(frame, size, half, d),
                 Shape::Sphere(r) => sphere(origin, d, half, r),
@@ -437,18 +443,27 @@ impl Query {
                 && t < closest
             {
                 closest = t;
-                best = Some((id, target, frame, d, half, normal));
+                let center = origin + d * t;
+                let point = match self.shape {
+                    Shape::Ray => center,
+                    Shape::Sphere(_) => center.clamp(-half, half),
+                    Shape::Box(size) => {
+                        let at = Affine3A {
+                            translation: Vec3A::from(center),
+                            ..frame
+                        };
+                        contact(at, size, half)
+                    }
+                };
+                best = Some((
+                    id,
+                    target.transform_point3(point),
+                    target.transform_vector3(normal),
+                ));
             }
         }
-        let Some((id, target, mut frame, d, half, normal)) = best else {
+        let Some((id, position, normal)) = best else {
             return Ok(None);
-        };
-        frame.translation += Vec3A::from(d * closest);
-        let center = Vec3::from(frame.translation);
-        let position = match self.shape {
-            Shape::Ray => center,
-            Shape::Sphere(_) => center.clamp(-half, half),
-            Shape::Box(size) => contact(frame, size, half),
         };
         let material = dom
             .prop(id, "Material")
@@ -457,24 +472,35 @@ impl Query {
             .ok_or_else(|| fail("Missing BasePart.Material"))?;
         Ok(Some(Hit {
             instance: I(id),
-            position: target.transform_point3(position),
-            normal: target.transform_vector3(normal).normalize(),
+            position,
+            normal: normal.normalize(),
             distance: length * closest,
             material,
         }))
     }
 }
 
-/// Two-sided segment queries against rigid triangles, fitted to the same bounds as rendering.
-fn mesh_ray(
+/// Precise casts against the same space, scale and pose as the renderer.
+fn mesh_cast(
+    shape: Shape,
     data: &MeshData,
-    origin: Vec3,
+    frame: Affine3A,
     delta: Vec3,
     half: Vec3,
+    skin: Option<&[voidcam_core::glam::Mat4]>,
     deformed: bool,
-) -> Option<(f32, Vec3)> {
-    if !deformed && !bounds_intersect(origin, delta, half.max(Vec3::splat(1e-5))) {
-        return None;
+) -> Option<Sweep> {
+    let origin = Vec3::from(frame.translation);
+    if skin.is_none() && !deformed {
+        let half = half.max(Vec3::splat(1e-5));
+        let hit = match shape {
+            Shape::Ray => bounds_intersect(origin, delta, half),
+            Shape::Sphere(r) => bounds_intersect(origin, delta, half + Vec3::splat(r)),
+            Shape::Box(size) => boxes(frame, size, half, delta).is_some(),
+        };
+        if !hit {
+            return None;
+        }
     }
     let span = data.max - data.min;
     let fit = Vec3::select(
@@ -483,9 +509,45 @@ fn mesh_ray(
         Vec3::ONE,
     );
     let center = (data.min + data.max) * 0.5;
-    triangle_ray(data, origin, delta, |i| {
-        data.vertices.get(i).map(|v| (v.position - center) * fit)
-    })
+    let posed = skin.map(|matrices| {
+        data.vertices
+            .iter()
+            .map(|v| voidcam_sim::skin_position(v, matrices))
+            .collect::<Vec<_>>()
+    });
+    let point = |i| match &posed {
+        Some(p) => p.get(i).copied(),
+        None => data
+            .vertices
+            .get(i)
+            .map(|v: &voidcam_core::Vertex| (v.position - center) * fit),
+    };
+    if matches!(shape, Shape::Ray) {
+        let (t, normal) = triangle_ray(data, origin, delta, point)?;
+        return Some(Sweep {
+            t,
+            normal,
+            point: origin + delta * t,
+        });
+    }
+    let mut best: Option<Sweep> = None;
+    for indices in data.indices.as_chunks::<3>().0 {
+        let [Some(a), Some(b), Some(c)] = indices.map(|i| point(i as usize)) else {
+            continue;
+        };
+        let tri = [a, b, c];
+        let contact = match shape {
+            Shape::Box(size) => triangle_cast::block(frame, delta, size, tri),
+            Shape::Sphere(r) => triangle_cast::sphere(origin, delta, r, tri),
+            Shape::Ray => unreachable!(),
+        };
+        match contact {
+            Contact::Overlapping => return None,
+            Contact::Hit(hit) if best.as_ref().is_none_or(|old| hit.t < old.t) => best = Some(hit),
+            _ => {}
+        }
+    }
+    best
 }
 
 fn triangle_ray(

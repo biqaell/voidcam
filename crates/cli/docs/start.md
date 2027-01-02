@@ -51,3 +51,18 @@ camera.CFrame = CFrame.lookAt(Vector3.new(0, 6, 18), Vector3.new(0, 2, 0))
 ## Units
 1 stud = 1 unit. Y is up, forward = -Z, X is right. `CFrame.Angles` uses radians, `Orientation` uses degrees.
 `Color3` colors use sRGB 0..1.
+
+
+## Local editor and fixture set
+
+Run `python tools/scene_editor.py --exe target/release/voidcam.exe` from the Voidcam
+checkout on a desktop with Tk installed. Use the top view to position blocks or edit
+their transform, dimensions, colour, camera start and end, and preview time in the form. Save the editable JSON
+or export a Luau scene. Preview calls `voidcam shot` in a temporary project.
+The editor currently handles authored block sets. Multi-track timeline editing, arbitrary
+imports and rig editing still use Luau and external asset tools.
+
+The examples under `examples/production` include animated faces, exact mesh casts,
+editable voxel chunks, and a deterministic local session replay. The replay
+compares two tick rates, simulates input latency, and drops old commands when a
+player leaves. It runs in the scene clock and opens no network sockets.

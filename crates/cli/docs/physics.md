@@ -69,8 +69,8 @@ fields except IgnoreWater. MaxParts defaults to zero (unlimited). Part queries s
 
 Blockcast(cf, size, direction, params), Spherecast(center, radius, direction, params) and
 Shapecast(part, direction, params) sweep without rotation. Use RaycastParams and check for nil.
-All target geometry uses oriented bounding boxes. A box contact position is representative,
-not a mesh intersection. Use overlap queries to detect objects already intersecting the probe.
+The default uses oriented bounding boxes. Use overlap queries to detect objects
+already intersecting the probe.
 
 
 For a precise MeshPart ray, opt in with `RaycastParams.ExactMeshes = true`. It tests
@@ -79,8 +79,9 @@ A ray that starts within the bounds can still hit a triangle ahead of it.
 Skinned GLB meshes use the live bone matrices shared with the renderer.
 The CPU pass uses the pose currently available in the scene. Scripts querying a bone
 before the Animator or IK step see the earlier pose. Missing assets keep their bounds
-approximation. Volume casts and overlaps
-still use bounds. Use an include filter for dense meshes because triangle tests have
+approximation. `Blockcast`, `Spherecast` and `Shapecast` use the same opt-in for target
+triangles. They sweep without rotation. Shapecast uses its existing box or sphere
+probe. Overlap queries continue to use bounds. Use an include filter for dense meshes because triangle tests have
 a linear cost within each candidate. The production marker fixture tests a solid hit
 and a ray through an empty corner inside the bounds. The separate
 `examples/production/skin_probe.luau` moves part of a two-bone mesh beyond its rest
@@ -96,3 +97,10 @@ patches from a height function. `heightSample` casts against their triangles to 
 both surface height and normal for planted feet and effects. The patches are
 queryable visual meshes. They do not implement Roblox voxel Terrain or physical
 collision on every triangle. The terrain probe verifies the shared boundary.
+
+
+The `examples/production/voxel_field.luau` helper supports local chunk edits with
+`fill(minimum, maximum, solid)` and `rebuild()`. It generates visible surfaces
+and vertical collision columns. It reuses unchanged chunks and leaves imported
+Roblox Terrain handling separate. The voxel probe checks a rigid body before and
+after excavation and verifies the new surface with exact queries.

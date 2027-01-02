@@ -37,11 +37,12 @@ pub struct ImageData {
 /// content behind a key must never change; an edited mesh gets a new key (`edit:12:v3`).
 pub type AssetKey = Arc<str>;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Channel {
     Translation,
     Rotation,
     Scale,
+    Morph(u8),
 }
 
 #[derive(Debug, Clone)]

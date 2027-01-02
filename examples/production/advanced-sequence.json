@@ -1,0 +1,49 @@
+{
+  "sizes": {
+    "preview": [
+      480,
+      270
+    ],
+    "final": [
+      640,
+      360
+    ]
+  },
+  "shots": [
+    {
+      "scene": "animated_face_probe.luau",
+      "seconds": [
+        0,
+        3
+      ]
+    },
+    {
+      "scene": "volume_probe.luau",
+      "seconds": [
+        0,
+        1
+      ]
+    },
+    {
+      "scene": "skin_probe.luau",
+      "seconds": [
+        0,
+        1
+      ]
+    },
+    {
+      "scene": "voxel_probe.luau",
+      "seconds": [
+        0,
+        2
+      ]
+    },
+    {
+      "scene": "gameplay_probe.luau",
+      "seconds": [
+        0,
+        2
+      ]
+    }
+  ]
+}

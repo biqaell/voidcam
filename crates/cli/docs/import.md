@@ -23,16 +23,21 @@ walk:Play()
 ```
 - See the names of nodes, bones, and clips with `voidcam tree assets/robot.glb`.
 - Supported: PBR materials, png/jpg textures, normal maps, emissive, alpha, unlit, vertex colors, skins, clips.
-- Not available yet (with a warning or error): imported morph-weight animation channels, cameras and lights from the file, Draco/meshopt compression, KTX2
+- Not available yet (with a warning or error): cameras and lights from the file, Draco/meshopt compression, KTX2
   textures, occlusion maps, more than 4 bones per vertex. Export from Blender without compression.
 
 ## Shape keys driven by Luau
 
 Morph targets with position or normal deltas are loaded on MeshParts. Set attributes
 `Morph1`, `Morph2`, and so on to drive targets in glTF order. `MorphCount` identifies
-the available channels and mesh-level default weights are loaded. Animate those
-attributes from your scene. Node-level weight overrides and imported weight
-animation channels are pending. Position deltas are applied before skinning.
+the available channels and mesh- or node-level default weights are loaded. Animate those attributes from
+Luau or load a glTF weight animation with Animator. STEP, LINEAR and CUBICSPLINE
+samplers participate in track priority and blend against the underlying pose.
+Position deltas are applied before skinning.
+When the mesh exports `extras.targetNames`, Voidcam creates FaceControls on the
+MeshPart and maps properties with matching names (for example `JawDrop`).
+These controls add to clip weights. Names beyond Roblox's property list still work
+with the numeric morph attributes.
 Precise mesh rays follow the same resulting surface. The example maps named jaw
 and brow controls through `face_controls.luau` so speech and expression can coexist.
 

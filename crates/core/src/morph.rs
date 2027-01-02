@@ -11,15 +11,28 @@ pub struct MorphTarget {
 
 pub fn morph_weights(dom: &Dom, part: Id, targets: &[MorphTarget]) -> Vec<f32> {
     let properties = &dom.get(part).attributes;
+    let controls = dom.child_of_class(part, "FaceControls");
     targets
         .iter()
         .enumerate()
         .map(|(i, _)| {
             let name = format!("Morph{}", i + 1);
-            match properties.get(&name) {
-                Some(Value::Number(weight)) if weight.is_finite() => weight.clamp(-4.0, 4.0) as f32,
+            let animated = match properties.get(&name) {
+                Some(Value::Number(weight)) if weight.is_finite() => *weight,
                 _ => 0.0,
-            }
+            };
+            let acting = controls
+                .and_then(|id| {
+                    let Value::String(channel) = properties.get(&format!("{name}Control"))? else {
+                        return None;
+                    };
+                    let Value::Number(weight) = dom.prop(id, channel)? else {
+                        return None;
+                    };
+                    weight.is_finite().then_some(weight.clamp(0.0, 1.0))
+                })
+                .unwrap_or(0.0);
+            (animated + acting).clamp(-4.0, 4.0) as f32
         })
         .collect()
 }

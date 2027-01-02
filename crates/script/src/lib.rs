@@ -17,6 +17,7 @@ mod sound;
 mod stage;
 mod synth;
 mod tree;
+mod triangle_cast;
 mod types;
 mod virtuals;
 mod watch;

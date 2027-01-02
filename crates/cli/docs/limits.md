@@ -7,7 +7,7 @@ that get no shadow because there are too many are only warned about by `shot` an
 |---|---|
 | `rbxassetid://`, downloads of any kind | Save the file in the project folder |
 | Automatic rigging, built-in characters | A rigged GLB, or your own Motor6D/Bone |
-| `UnionOperation`, `Terrain` | `Mesh:Boolean`, `Mesh.Plane` + `Displace` |
+| `UnionOperation`, imported Roblox `Terrain` | `Mesh:Boolean`, authored voxel chunks or heightfield meshes |
 | Shadows from `SurfaceLight` | `SpotLight` or `PointLight` with `Shadows = true` (topic `lighting`) |
 | Cubemaps, reflections of things outside the picture | The `Reflections` attribute mirrors what is on screen (topic `lighting`); the rest shows the sky |
 | Skybox images, clouds, sun rays | Gradient sky, `Atmosphere`, particles, a large `Unlit` mesh |
@@ -16,8 +16,8 @@ that get no shadow because there are too many are only warned about by `shot` an
 | Clothing (`Shirt`, `Pants`), `Explosion`, `Clouds`, adornments | Your own textures, particles |
 | `SurfaceGui`, `ViewportFrame`, `VideoFrame` | `Decal`, `Texture`, `BillboardGui` |
 | Spatial occlusion, HRTF and `SoundEffect` | Camera-relative balance via `SpatialSound`; `Reverb` in `Synth` |
-| FaceControls and imported morph-weight animation channels | Drive imported shape keys with MeshPart morph attributes or use face bones |
-| `Players`, input, networking, `DataStore` | Not applicable to video |
+| FaceControls on Roblox heads without GLB targets | Map GLB target names to FaceControls or drive MeshPart morph attributes |
+| `Players`, hardware input, networking, `DataStore` | Script a local session replay for video and test transport latency on the virtual clock |
 
 Properties that are accepted but have no effect yet give a warning once, for example `Camera.ProjectionType`,
 `MaterialVariant`, `Decal.NormalMap`, `ParticleEmitter.WarpEnabled`, `Sound.LoopRegion`, `Sky.SunAngularSize`, and the LUT in

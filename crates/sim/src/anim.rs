@@ -10,15 +10,43 @@ use voidcam_core::{Assets, Channel, Clip, ClipTrack, Dom, Id, Value};
 /// A `Transform` that `sim` filled in. The script's own value is restored before the next frame, so
 /// a clip that stops or an IK that is turned off does not leave its last pose behind.
 #[derive(Default)]
-pub struct Overrides(HashMap<Id, (Affine3A, Affine3A)>);
+pub struct Overrides {
+    transforms: HashMap<Id, (Affine3A, Affine3A)>,
+    morphs: HashMap<(Id, String), (Option<Value>, Value)>,
+}
 
 impl Overrides {
     pub fn restore(&mut self, dom: &mut Dom) {
-        for (id, (own, written)) in self.0.drain() {
+        for (id, (own, written)) in self.transforms.drain() {
             // Different means the script has just set it itself.
             if dom.cframe(id, "Transform") == written {
                 dom.set(id, "Transform", Value::CFrame(own));
             }
+        }
+        for ((id, key), (own, written)) in self.morphs.drain() {
+            if let Some(part) = dom.get_mut(id)
+                && part.attributes.get(&key) == Some(&written)
+            {
+                match own {
+                    Some(value) => {
+                        part.attributes.insert(key, value);
+                    }
+                    None => {
+                        part.attributes.remove(&key);
+                    }
+                }
+            }
+        }
+    }
+
+    fn morph(&mut self, dom: &mut Dom, id: Id, key: String, weight: f32) {
+        if let Some(part) = dom.get_mut(id) {
+            let written = Value::Number(f64::from(weight));
+            let own = part.attributes.insert(key.clone(), written.clone());
+            self.morphs
+                .entry((id, key))
+                .and_modify(|entry| entry.1 = written.clone())
+                .or_insert((own, written));
         }
     }
 
@@ -27,7 +55,7 @@ impl Overrides {
             return;
         }
         let own = dom.cframe(id, "Transform");
-        self.0.entry(id).or_insert((own, value)).1 = value;
+        self.transforms.entry(id).or_insert((own, value)).1 = value;
         dom.set(id, "Transform", Value::CFrame(value));
     }
 }
@@ -109,6 +137,7 @@ fn pose(tracks: &[&ClipTrack], time: f32, rest: Pose) -> Pose {
             Channel::Translation => p.t = v.truncate(),
             Channel::Rotation => p.r = Quat::from_vec4(v.normalize_or(Vec4::W)),
             Channel::Scale => p.s = v.truncate(),
+            Channel::Morph(_) => {}
         }
     }
     p
@@ -210,13 +239,19 @@ pub fn play(
         }
     }
     for (root, clips) in rigs {
-        for (id, transform) in rig_pose(dom, root, &clips, warn) {
+        let (joints, morphs) = rig_pose(dom, root, &clips, warn);
+        for (id, attribute, weight) in morphs {
+            put.morph(dom, id, attribute, weight);
+        }
+        for (id, transform) in joints {
             put.set(dom, id, transform);
         }
     }
 }
 
-fn rig_pose(dom: &Dom, root: Id, clips: &Clips, warn: &mut Warnings) -> Vec<(Id, Affine3A)> {
+type RigPose = (Vec<(Id, Affine3A)>, Vec<(Id, String, f32)>);
+
+fn rig_pose(dom: &Dom, root: Id, clips: &Clips, warn: &mut Warnings) -> RigPose {
     let mut playing: Vec<Playing> = clips
         .iter()
         .map(|(id, clip)| {
@@ -242,8 +277,41 @@ fn rig_pose(dom: &Dom, root: Id, clips: &Clips, warn: &mut Warnings) -> Vec<(Id,
         .collect();
     playing.sort_by_key(|p| p.rank);
     let mut out = vec![];
+    let mut morphs = vec![];
     for id in dom.descendants(root) {
         let i = dom.get(id);
+        if let Some(Value::String(binding)) = i.attributes.get("MorphBinding") {
+            let Value::Number(count) = i
+                .attributes
+                .get("MorphCount")
+                .unwrap_or(&Value::Number(0.0))
+            else {
+                continue;
+            };
+            for index in 0..(*count as u8).min(64) {
+                let key = format!("Morph{}", index + 1);
+                let scalar = |weight| Pose {
+                    t: Vec3::new(weight, 0.0, 0.0),
+                    ..Pose::REST
+                };
+                let rest = match i.attributes.get(&key) {
+                    Some(Value::Number(w)) if w.is_finite() => *w as f32,
+                    _ => 0.0,
+                };
+                let layers = playing.iter().filter_map(|p| {
+                    let t = p
+                        .targets
+                        .get(binding.as_str())?
+                        .iter()
+                        .find(|t| t.channel == Channel::Morph(index))?;
+                    let v = sample(t, p.time)?.x;
+                    v.is_finite().then_some((p.rank, p.weight, scalar(v)))
+                });
+                if let Some(mixed) = blend(scalar(rest), layers) {
+                    morphs.push((id, key, mixed.t.x));
+                }
+            }
+        }
         let (rest, after) = match i.class.as_str() {
             "Bone" => (dom.cframe(id, "CFrame"), Affine3A::IDENTITY),
             "Motor6D" | "AnimationConstraint" => match ends(dom, id) {
@@ -289,13 +357,13 @@ fn rig_pose(dom: &Dom, root: Id, clips: &Clips, warn: &mut Warnings) -> Vec<(Id,
             ));
         }
     }
-    if out.is_empty() {
+    if out.is_empty() && morphs.is_empty() {
         warn.once(format!(
             "The animation on {} does not move anything: there is no Motor6D or Bone whose name matches a clip track",
             dom.full_name(root)
         ));
     }
-    out
+    (out, morphs)
 }
 
 #[cfg(test)]

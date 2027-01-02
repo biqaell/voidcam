@@ -372,7 +372,7 @@ impl Builder<'_> {
             let mut owner = self.rigs.first().and_then(|r| r.bones.get(&i)).copied();
             let skinned = node.mesh().zip(node.skin());
             if let Some((mesh, skin)) = &skinned {
-                let model = self.skinned(mesh, skin, &name)?;
+                let model = self.skinned(mesh, skin, &name, i)?;
                 owner = owner.or(model);
             } else if let Some(mesh) = node.mesh().filter(|_| moving) {
                 let part = self.carried(&mesh, i, &name)?;
@@ -380,7 +380,7 @@ impl Builder<'_> {
             }
             if wanted[i] {
                 let mesh = node.mesh().filter(|_| skinned.is_none() && !moving);
-                let id = self.still(mesh, &name, global, parent)?;
+                let id = self.still(mesh, &name, global, parent, i)?;
                 made.insert(i, id);
                 owner = Some(id);
             }
@@ -397,13 +397,14 @@ impl Builder<'_> {
         name: &str,
         global: Affine3A,
         parent: Id,
+        node: usize,
     ) -> Result<Id> {
         let count = mesh.as_ref().map_or(0, |m| m.primitives().len());
         if let Some(prim) = mesh
             .as_ref()
             .filter(|_| count == 1)
             .and_then(|m| m.primitives().next())
-            && let Some(id) = self.still_part(&prim, name, global, parent, mesh.as_ref())?
+            && let Some(id) = self.still_part(&prim, name, global, parent, mesh.as_ref(), node)?
         {
             return Ok(id);
         }
@@ -416,7 +417,7 @@ impl Builder<'_> {
         if let Some(mesh) = mesh.as_ref().filter(|_| count > 1) {
             for prim in mesh.primitives() {
                 let name = part_name(&prim, name, count);
-                self.still_part(&prim, &name, global, model, Some(mesh))?;
+                self.still_part(&prim, &name, global, model, Some(mesh), node)?;
             }
         }
         Ok(model)
@@ -429,6 +430,7 @@ impl Builder<'_> {
         global: Affine3A,
         parent: Id,
         mesh: Option<&gltf::Mesh>,
+        node: usize,
     ) -> Result<Option<Id>> {
         let weights = mesh.and_then(|m| m.weights()).unwrap_or_default();
         let mesh = mesh.map_or(0, |m| m.index());
@@ -461,18 +463,42 @@ impl Builder<'_> {
         let place = Affine3A::from_mat3_translation(turn, center);
         let part = self.part(prim, name, &key, (max - min) * scale, place, parent)?;
         self.dom.set(part, "Anchored", Value::Bool(true));
-        self.morph_controls(part, &key, weights);
+        self.morph_controls(part, &key, weights, node)?;
         Ok(Some(part))
     }
 
-    fn morph_controls(&mut self, part: Id, key: &str, weights: &[f32]) {
+    fn morph_controls(&mut self, part: Id, key: &str, weights: &[f32], node: usize) -> Result<()> {
         let Some(targets) = self.assets.morphs.get(key) else {
-            return;
+            return Ok(());
         };
+        let source = self.source.doc.nodes().nth(node);
+        let names = source.as_ref().and_then(|n| n.mesh()).and_then(|m| {
+            super::attributes(m.extras())
+                .find_map(|(name, value)| (name == "targetNames").then_some(value))
+        });
+        let names = names.as_ref().and_then(serde_json::Value::as_array);
+        let node_weights = source.and_then(|n| n.weights());
+        let weights = node_weights.unwrap_or(weights);
         let mesh = self.dom.get_mut(part).expect("new MeshPart");
+        mesh.attributes.insert(
+            "MorphBinding".into(),
+            Value::String(format!("{}#morph{node}", self.source.key)),
+        );
         mesh.attributes
             .insert("MorphCount".into(), Value::Number(targets.len() as f64));
+        let mut has_controls = false;
         for i in 0..targets.len() {
+            if let Some(name) = names
+                .and_then(|n| n.get(i))
+                .and_then(serde_json::Value::as_str)
+                .filter(|name| !name.is_empty() && name.len() <= 80)
+            {
+                mesh.attributes.insert(
+                    format!("Morph{}Control", i + 1),
+                    Value::String(name.to_owned()),
+                );
+                has_controls = true;
+            }
             let weight = weights
                 .get(i)
                 .copied()
@@ -481,6 +507,11 @@ impl Builder<'_> {
             mesh.attributes
                 .insert(format!("Morph{}", i + 1), Value::Number(f64::from(weight)));
         }
+        if has_controls {
+            let controls = self.dom.create("FaceControls");
+            self.dom.set_parent(controls, Some(part))?;
+        }
+        Ok(())
     }
 
     fn part(
@@ -510,7 +541,13 @@ impl Builder<'_> {
         Ok(part)
     }
 
-    fn skinned(&mut self, mesh: &gltf::Mesh, skin: &gltf::Skin, name: &str) -> Result<Option<Id>> {
+    fn skinned(
+        &mut self,
+        mesh: &gltf::Mesh,
+        skin: &gltf::Skin,
+        name: &str,
+        node: usize,
+    ) -> Result<Option<Id>> {
         let joints: Vec<usize> = skin.joints().map(|j| j.index()).collect();
         let binds: Vec<Affine3A> = match skin.inverse_bind_matrices() {
             Some(a) => {
@@ -542,6 +579,7 @@ impl Builder<'_> {
             Affine3A::IDENTITY,
             Kind::Skin(skin.len()),
             name,
+            node,
         )
     }
 
@@ -558,7 +596,7 @@ impl Builder<'_> {
         let global = self.nodes.list[at].as_ref().map(|n| n.global);
         // Where possible the mesh stays in model space, so that its bounding box is meaningful.
         let start = global.filter(invertible).map_or(below, |g| g * below);
-        self.bound(mesh, &[(at, below)], start, Kind::Rigid, name)
+        self.bound(mesh, &[(at, below)], start, Kind::Rigid, name, node)
     }
 
     fn bound(
@@ -568,6 +606,7 @@ impl Builder<'_> {
         start: Affine3A,
         kind: Kind,
         name: &str,
+        node: usize,
     ) -> Result<Option<Id>> {
         let fit = |rigs: &mut Vec<Rig>| {
             rigs.iter_mut()
@@ -635,7 +674,7 @@ impl Builder<'_> {
             let place = Affine3A::from_translation((min + max) * 0.5);
             let name = part_name(&prim, name, count);
             let part = self.part(&prim, &name, &key, max - min, place, model)?;
-            self.morph_controls(part, &key, mesh.weights().unwrap_or_default());
+            self.morph_controls(part, &key, mesh.weights().unwrap_or_default(), node)?;
             for name in ["CanCollide", "Anchored"] {
                 self.dom.set(part, name, Value::Bool(false));
             }

@@ -22,7 +22,7 @@ pub fn clips(
     let mut controller = None;
     let mut names: HashSet<String> = HashSet::from(["Animator".into()]);
     for a in source.doc.animations() {
-        let clip = clip(source, nodes, &a, warn)
+        let clip = clip(source, nodes, &a)
             .map_err(|e| Error::new(format!("animation {}: {e}", a.index())))?;
         let base = match a.name().map(str::trim) {
             Some(n) if !n.is_empty() => n.to_string(),
@@ -63,15 +63,10 @@ pub fn clips(
     Ok(())
 }
 
-fn clip(
-    source: &Source,
-    nodes: &Nodes,
-    animation: &gltf::Animation,
-    warn: &mut Warnings,
-) -> Result<Clip> {
+fn clip(source: &Source, nodes: &Nodes, animation: &gltf::Animation) -> Result<Clip> {
     let mut clip = Clip::default();
     let mut moved: BTreeSet<usize> = BTreeSet::new();
-    let mut have: HashSet<(usize, u8)> = HashSet::new();
+    let mut have: HashSet<(usize, Channel)> = HashSet::new();
     for c in animation.channels() {
         let index = c.target().node().index();
         let Some(node) = &nodes.list[index] else {
@@ -82,10 +77,7 @@ fn clip(
             Property::Rotation => (Channel::Rotation, 4),
             Property::Scale => (Channel::Scale, 3),
             Property::MorphTargetWeights => {
-                warn.once("morph-animation", || {
-                    "Morph target (shape key) animations are not supported yet and are skipped"
-                        .into()
-                });
+                morph_tracks(source, &c, &mut clip)?;
                 continue;
             }
         };
@@ -119,11 +111,12 @@ fn clip(
                 Channel::Translation => source.point(v.truncate()).extend(0.0),
                 Channel::Rotation => rotation(*v).into(),
                 Channel::Scale => solid(v.truncate()).extend(0.0),
+                Channel::Morph(_) => *v,
             };
         }
         clip.duration = clip.duration.max(times.last().copied().unwrap_or(0.0));
         moved.insert(index);
-        have.insert((index, channel as u8));
+        have.insert((index, channel));
         clip.tracks.push(ClipTrack {
             target: node.name.clone(),
             channel,
@@ -149,7 +142,7 @@ fn clip(
             (Channel::Rotation, rotation(turn.into()).into()),
             (Channel::Scale, solid(scale.into()).extend(0.0)),
         ] {
-            if !have.contains(&(index, channel as u8)) {
+            if !have.contains(&(index, channel)) {
                 clip.tracks.push(ClipTrack {
                     target: node.name.clone(),
                     channel,
@@ -161,6 +154,59 @@ fn clip(
         }
     }
     Ok(clip)
+}
+
+fn morph_tracks(
+    source: &Source,
+    channel: &gltf::animation::Channel,
+    clip: &mut Clip,
+) -> Result<()> {
+    let node = channel.target().node();
+    let count = node
+        .mesh()
+        .and_then(|m| m.primitives().next())
+        .map_or(0, |p| p.morph_targets().len());
+    if !(1..=64).contains(&count) {
+        return Err(Error::new(
+            "morph animation needs a mesh with 1 to 64 targets",
+        ));
+    }
+    let sampler = channel.sampler();
+    let times = source.read(&sampler.input(), &[1])?;
+    let values = source.read(&sampler.output(), &[1])?;
+    let cubic = sampler.interpolation() == Interpolation::CubicSpline;
+    let groups = if cubic { 3 } else { 1 };
+    if !times.windows(2).all(|t| t[0] < t[1])
+        || times.first().is_some_and(|t| *t < 0.0)
+        || times.iter().chain(&values).any(|v| !v.is_finite())
+        || values.len() != times.len().saturating_mul(count * groups)
+    {
+        return Err(Error::new("invalid morph animation time or channel count"));
+    }
+    let target = format!("{}#morph{}", source.key, node.index());
+    for (index, _) in values.get(..count).unwrap_or_default().iter().enumerate() {
+        let v: Vec<_> = values
+            .chunks_exact(count)
+            .map(|row| Vec4::new(row[index], 0.0, 0.0, 0.0))
+            .collect();
+        let (times, values) = if cubic {
+            spline(&times, &v)?
+        } else {
+            (times.clone(), v)
+        };
+        if times.len().saturating_mul(count) > MAX_COUNT / 20 {
+            return Err(Error::new("morph animation too long"));
+        }
+        clip.duration = clip.duration.max(times.last().copied().unwrap_or(0.0));
+        clip.tracks.push(ClipTrack {
+            target: target.clone(),
+            channel: Channel::Morph(index as u8),
+            times,
+            values,
+            step: sampler.interpolation() == Interpolation::Step,
+        });
+    }
+    Ok(())
 }
 
 /// Sample a glTF Hermite curve; each key holds (in tangent, value, out tangent).

@@ -85,7 +85,11 @@ impl Extractor {
                     let list = ribbons.beam(dom, id, eye).into_iter().collect();
                     self.pita(dom, id, list, assets, warn, &mut scene);
                 }
-                "Terrain" => warn.once("Terrain cannot be drawn yet; build the ground from Parts or a GLB mesh"),
+                "Terrain" => {
+                    if ["SmoothGrid", "Materials", "PhysicsGrid"].iter().any(|key| dom.prop(id, key).is_some()) {
+                        warn.once("Imported Roblox Terrain voxels are not decoded; use local Terrain fills or import a ground mesh");
+                    }
+                }
                 "Clouds" | "Explosion" | "SelectionBox" | "SelectionSphere" | "BoxHandleAdornment"
                 | "SphereHandleAdornment" | "ConeHandleAdornment" | "CylinderHandleAdornment"
                 | "LineHandleAdornment" | "ImageHandleAdornment" | "WireframeHandleAdornment" | "Shirt" | "Pants"

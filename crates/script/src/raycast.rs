@@ -470,8 +470,18 @@ impl Query {
             .cloned()
             .or_else(|| meta::prop(&dom.get(id).class, "Material").map(|p| p.default))
             .ok_or_else(|| fail("Missing BasePart.Material"))?;
+        let mut object = id;
+        let mut parent = dom.get(id).parent;
+        while let Some(ancestor) = parent {
+            let node = dom.get(ancestor);
+            if node.class == "Terrain" {
+                object = ancestor;
+                break;
+            }
+            parent = node.parent;
+        }
         Ok(Some(Hit {
-            instance: I(id),
+            instance: I(object),
             position,
             normal: normal.normalize(),
             distance: length * closest,

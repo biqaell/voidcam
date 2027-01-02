@@ -1,0 +1,35 @@
+{
+  "sizes": {
+    "preview": [
+      480,
+      270
+    ],
+    "final": [
+      640,
+      360
+    ]
+  },
+  "shots": [
+    {
+      "scene": "native_terrain_probe.luau",
+      "seconds": [
+        0,
+        2
+      ]
+    },
+    {
+      "scene": "humanoid_probe.luau",
+      "seconds": [
+        0,
+        2
+      ]
+    },
+    {
+      "scene": "captured_session_probe.luau",
+      "seconds": [
+        0,
+        2
+      ]
+    }
+  ]
+}

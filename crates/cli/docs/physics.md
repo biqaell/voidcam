@@ -104,3 +104,22 @@ The `examples/production/voxel_field.luau` helper supports local chunk edits wit
 and vertical collision columns. It reuses unchanged chunks and leaves imported
 Roblox Terrain handling separate. The voxel probe checks a rigid body before and
 after excavation and verifies the new surface with exact queries.
+
+
+### Local Terrain fills
+
+Use `workspace.Terrain:FillBlock(cf, size, material)`,
+`:FillBall(center, radius, material)` or `:Clear()` in authored scenes. Fills
+sample 4-stud voxel centres, accept rotated block frames and use Air to carve.
+The visible chunk surface is a queryable mesh and invisible voxel columns support
+rigid bodies. A cast returns the Terrain instance and the surface material. Imported Roblox
+voxel storage, smooth occupancy, water and ReadVoxels/WriteVoxels are pending.
+
+
+To bring in a legacy Studio file, run
+`python tools/import_smoothgrid.py saved-place.rbxlx terrain_fill.luau`, then call
+`require("./terrain_fill")(workspace.Terrain)` in your scene. A raw legacy payload
+is accepted too. The converter uses solid occupancy of at least 0.5 by default.
+It reports skipped water cells and rejects expanded asset-backed Terrain.
+The source place is read only. See the
+[legacy SmoothGrid specification](https://github.com/checkraisefold/rbx-dom/blob/terrain/docs/smooth-grid.md).

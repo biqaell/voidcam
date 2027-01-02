@@ -26,7 +26,7 @@ class World:
 
     def advance(self):
         now = time.monotonic()
-        dt = min(now-self.last,.25)
+        dt = now-self.last
         self.last = now
         for player in self.players.values():
             x,z=player['position']
@@ -34,9 +34,9 @@ class World:
             player['position']=[round(max(-8,min(8,x+4*dx*dt)),6),
                                 round(max(-8,min(8,z+4*dz*dt)),6)]
 
-    def record(self, player, direction):
+    def record(self, player, direction, action):
         if len(self.events) < 30000:
-            self.events.append([round(self.last-self.origin,4), player['name'], *direction])
+            self.events.append([round(self.last-self.origin,4), player['name'], *direction,action])
 
     def request(self, msg):
         with self.lock:
@@ -50,14 +50,14 @@ class World:
                     raise ValueError('No free slot with that name')
                 token=secrets.token_urlsafe(16)
                 self.players[token]={'name':name,'position':[0.,0.],'move':[0.,0.],'seq':0}
-                self.record(self.players[token], [0.,0.])
+                self.record(self.players[token], [0.,0.], 'join')
                 return {'token':token}
             token=msg.get('token')
             if not isinstance(token,str) or token not in self.players:
                 raise ValueError('Player is not joined')
             player=self.players[token]
             if op=='leave':
-                self.record(player,[0.,0.])
+                self.record(player,[0.,0.],'leave')
                 self.players.pop(token)
                 return {}
             if op=='input':
@@ -71,7 +71,7 @@ class World:
                     n=max(1,math.hypot(dx,dz))
                     player['seq']=seq
                     player['move']=[dx/n,dz/n]
-                    self.record(player,player['move'])
+                    self.record(player,player['move'],'move')
             elif op!='snapshot':
                 raise ValueError('Unknown session action')
             return {'ack':player['seq'],'players':{
@@ -187,6 +187,14 @@ def keyboard_window(client,name):
     root.mainloop()
 
 
+def write_capture(path, events):
+    with path.open('x',encoding='utf8') as output:
+        output.write('return {\n')
+        for at,name,dx,dz,action in events:
+            output.write(f'    {{{at},{json.dumps(name)},{dx},{dz},{json.dumps(action)}}},\n')
+        output.write('}\n')
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('mode',choices=['host','client'])
@@ -205,12 +213,8 @@ def main():
             pass
         finally:
             if args.record:
-                with args.record.open('x',encoding='utf8') as output:
-                    with host.world.lock:
-                        output.write('return {\n')
-                        for at,name,dx,dz in host.world.events:
-                            output.write(f'    {{{at},{json.dumps(name)},{dx},{dz}}},\n')
-                        output.write('}\n')
+                with host.world.lock:
+                    write_capture(args.record,host.world.events)
 
 
 if __name__=='__main__':

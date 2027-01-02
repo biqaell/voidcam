@@ -454,7 +454,10 @@ fn gui_rect(st: &State, dom: &Dom, id: Id) -> Option<(Vec2, Vec2)> {
 pub(crate) fn model_parts(dom: &Dom, id: Id) -> Vec<Id> {
     dom.descendants(id)
         .into_iter()
-        .filter(|d| meta::is_a(&dom.get(*d).class, "BasePart"))
+        .filter(|d| {
+            let class = dom.get(*d).class.as_str();
+            class != "Terrain" && meta::is_a(class, "BasePart")
+        })
         .collect()
 }
 

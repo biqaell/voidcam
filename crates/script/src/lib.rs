@@ -357,6 +357,14 @@ impl Runtime {
         let workspace = {
             let dom = &mut state.shared.borrow_mut().dom;
             let workspace = dom.service("Workspace");
+            let terrain = if let Some(id) = dom.child_of_class(workspace, "Terrain") {
+                id
+            } else {
+                let id = dom.create("Terrain");
+                dom.set_parent(id, Some(workspace)).map_err(fail)?;
+                id
+            };
+            dom.set(workspace, "Terrain", Value::Ref(Some(terrain)));
             if dom.reference(workspace, "CurrentCamera").is_none() {
                 let camera = dom.child_of_class(workspace, "Camera").unwrap_or_else(|| {
                     let camera = dom.create("Camera");
@@ -380,6 +388,11 @@ impl Runtime {
             .load(include_str!("prelude.luau"))
             .set_name(format!("={}", errors::PRELUDE))
             .call(&r)?;
+        let chunks: Table = lua.load(include_str!("voxel_field.luau")).eval()?;
+        let terrain: mlua::Function = lua.load(include_str!("terrain.luau")).eval()?;
+        let terrain: Table = terrain.call(chunks.clone())?;
+        methods.set("Terrain", terrain)?;
+        g.set("TerrainChunks", chunks)?;
         *state.methods.borrow_mut() = methods;
         *state.helpers.borrow_mut() = helpers;
         let timeline: mlua::Value = lua

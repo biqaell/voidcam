@@ -59,10 +59,24 @@ Run `python tools/scene_editor.py --exe target/release/voidcam.exe` from the Voi
 checkout on a desktop with Tk installed. Use the top view to position blocks or edit
 their transform, dimensions, colour, camera start and end, and preview time in the form. Save the editable JSON
 or export a Luau scene. Preview calls `voidcam shot` in a temporary project.
-The editor currently handles authored block sets. Multi-track timeline editing, arbitrary
-imports and rig editing still use Luau and external asset tools.
+The editor currently handles authored block sets. Arbitrary imports and rig editing still use Luau and external asset tools.
+Choose Transform, Size, or Color under Object keys, enter a Preview time, then
+add a key with the values currently in the form. Use Apply for the base pose.
+Double-click a key to load its form values and change the preview time.
 
 The examples under `examples/production` include animated faces, exact mesh casts,
 editable voxel chunks, and a deterministic local session replay. The replay
 compares two tick rates, simulates input latency, and drops old commands when a
 player leaves. It runs in the scene clock and opens no network sockets.
+
+
+### Local player replication and input capture
+
+Start `python tools/session_relay.py host --record captured_input.luau` and open
+two clients with `python tools/session_relay.py client --name Amber` and a different
+name for the second player. Use WASD or arrow keys while a client window has focus.
+Clients receive snapshots from one authoritative loopback server. The host rejects
+stale sequence numbers and records inputs received on its clock. Stop the host
+with Ctrl+C to save its input log, then provide that log to
+`examples/production/captured_session_probe.luau`. This is a local rehearsal
+protocol. It does not emulate Roblox RemoteEvents, datastores, or online sessions.

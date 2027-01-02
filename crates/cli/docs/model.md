@@ -123,3 +123,10 @@ The `examples/production/rig_probe.luau` fixture assigns weights from supplied
 bone spans and checks a precise ray against the mesh. This can rig procedural hoses,
 tails and similar parts. Full character skeleton inference, joint limits and skin
 weight cleanup still need rig authoring.
+
+
+For upright T-poses, `examples/production/humanoid_rig.luau` estimates a
+15-bone biped skeleton from the bounds, assigns distance weights, and returns the
+rig with its bones. Supply measured landmark positions to correct assumptions
+about limb proportions. The humanoid fixture verifies that the arm follows the
+inferred shoulder. Non-T-pose geometry, fingers and cleanup still need authoring.

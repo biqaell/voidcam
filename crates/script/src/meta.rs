@@ -470,6 +470,12 @@ pub fn enum_by_name(ty: &str, name: &str) -> Result<EnumItem> {
             suggest(ty, db().enums.keys().copied())
         ))
     })?;
+    // Roblox renamed the zero key to None and kept Unknown as a legacy name.
+    let name = if ty == "KeyCode" && name == "Unknown" {
+        "None"
+    } else {
+        name
+    };
     match e.items.get(name) {
         Some(value) => Ok(EnumItem {
             ty: ty.into(),
@@ -510,6 +516,17 @@ const EVENTS: &[(&str, &[&str])] = &[
             "Heartbeat",
         ],
     ),
+    (
+        "UserInputService",
+        &[
+            "InputBegan",
+            "InputChanged",
+            "InputEnded",
+            "LastInputTypeChanged",
+        ],
+    ),
+    ("Players", &["PlayerAdded", "PlayerRemoving"]),
+    ("RemoteEvent", &["OnServerEvent", "OnClientEvent"]),
     ("TweenBase", &["Completed"]),
     ("AnimationTrack", &["Stopped", "Ended", "DidLoop"]),
     ("Animator", &["AnimationPlayed"]),
@@ -526,7 +543,6 @@ const EVENTS: &[(&str, &[&str])] = &[
 
 const SILENT_EVENTS: &[(&str, &[&str])] = &[
     ("BasePart", &["Touched", "TouchEnded"]),
-    ("Players", &["PlayerAdded", "PlayerRemoving"]),
     (
         "Humanoid",
         &[
@@ -544,9 +560,6 @@ const SILENT_EVENTS: &[(&str, &[&str])] = &[
     (
         "UserInputService",
         &[
-            "InputBegan",
-            "InputChanged",
-            "InputEnded",
             "JumpRequest",
             "TouchTap",
             "WindowFocused",

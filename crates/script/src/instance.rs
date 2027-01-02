@@ -590,9 +590,6 @@ impl UserData for Inst {
             }
             match st.member(&class, key)? {
                 Some(Member::Prop(p, group)) => {
-                    if class == "Players" && p.name == "LocalPlayer" {
-                        st.warn_once("Players.LocalPlayer is always nil: a video scene has no players. Build your own character in Workspace".into());
-                    }
                     return st.get_prop(lua, id, &p, group);
                 }
                 Some(Member::Method(f)) => return f.into_lua(lua),

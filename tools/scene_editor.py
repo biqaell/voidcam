@@ -13,6 +13,8 @@ FIELDS = ('x','y','z','width','height','depth','yaw')
 TRACKS = {'Transform':('x','y','z','yaw'), 'Size':('width','height','depth'), 'Color':('color',)}
 EASINGS = ('Linear','Sine','Constant')
 CAMERA = 'Camera'
+ANIMATION = 'Animation'
+ANIMATION_FIELDS = ('clip','speed','fade')
 CAMERA_FIELDS = ('eye','focus','fov')
 ASSET_SUFFIXES = ('.glb','.gltf','.rbxm','.rbxmx')
 
@@ -58,13 +60,15 @@ def checked_part(part):
         raise ValueError('Use a six-digit hex colour')
     int(color[1:],16)
     tracks=part.get('tracks',{})
-    if not isinstance(tracks,dict) or not set(tracks)<=TRACKS.keys():
+    if not isinstance(tracks,dict) or not set(tracks)<={*TRACKS,ANIMATION}:
         raise ValueError('Unknown object track')
     checked=dict(row,name=name,color=color,**({'tracks':tracks} if tracks else {}))
     if 'asset' in part:
-        if set(tracks)-{'Transform'}:
-            raise ValueError('Imported models support the Transform track')
+        if set(tracks)-{'Transform',ANIMATION}:
+            raise ValueError('Imported models support Transform and Animation tracks')
         checked['asset']=asset_path(part['asset']).as_posix()
+    elif ANIMATION in tracks:
+        raise ValueError('Animation clips require an imported model')
     return checked
 
 
@@ -101,6 +105,42 @@ def keyframes(part, track, duration):
     if frames and frames[0][0]>0:
         frames.insert(0,(0,track_value(track,part),'Linear'))
     return frames
+
+
+def animation_value(row):
+    clip=row['clip'].strip()
+    speed,fade=number(row.get('speed',1)),number(row.get('fade',.12))
+    if len(clip)>100 or any(ord(c)<32 for c in clip):
+        raise ValueError('Animation clip name is invalid')
+    if not .05<=speed<=8 or not 0<=fade<=5:
+        raise ValueError('Use animation speed from 0.05 to 8 and fade from 0 to 5 seconds')
+    return clip,speed,fade
+
+
+def animation_lines(part,duration):
+    keys=part.get('tracks',{}).get(ANIMATION,[])
+    if not keys:
+        return []
+    frames=sorted((number(key['time']),*animation_value(key)) for key in keys)
+    if frames[0][0]<0 or frames[-1][0]>duration or len({f[0] for f in frames})!=len(frames):
+        raise ValueError('Animation cue times must be unique and within the scene')
+    lines=[
+        '    local controller=assert(model:FindFirstChildWhichIsA("AnimationController",true), "Model has no AnimationController")',
+        '    local animator=assert(controller:FindFirstChildOfClass("Animator"), "Model has no Animator")',
+        '    local playing',
+    ]
+    for t,clip,speed,fade in frames:
+        lines.append(f'    move:Call({t},function()')
+        lines.append(f'        if playing then playing:Stop({fade}) playing=nil end')
+        if clip:
+            name=json.dumps(clip,ensure_ascii=False)
+            lines.extend([
+                f'        local clip=assert(controller:FindFirstChild({name}), "Animation clip not found")',
+                '        playing=animator:LoadAnimation(clip)',
+                f'        playing:Play({fade},1,{speed})',
+            ])
+        lines.append('    end)')
+    return lines
 
 
 def camera_value(row):
@@ -176,6 +216,7 @@ def export(scene):
                 f'    p.CFrame={frame}',
                 f'    p.Color=Color3.fromRGB({r},{g},{b})',
             ])
+        lines.extend(animation_lines(part,duration))
         for track in TRACKS:
             frames=keyframes(part,track,duration)
             if frames:
@@ -233,9 +274,22 @@ class Editor:
         ttk.Combobox(keys,textvariable=self.easing,values=EASINGS,state='readonly',width=10).pack(side='left')
         ttk.Button(keys,text='Add / replace at preview time',command=self.store_key).pack(side='left',padx=4)
         ttk.Button(keys,text='Remove key',command=self.drop_key).pack(side='left')
+        self.animation_form=ttk.Frame(root,padding=(8,0))
+        self.anim_values={}
+        for label,default,width in (('clip','',22),('speed',1,6),('fade',.12,6)):
+            ttk.Label(self.animation_form,text=label.capitalize()).pack(side='left',padx=(0,3))
+            value=tk.StringVar(value=default)
+            self.anim_values[label]=value
+            ttk.Entry(self.animation_form,textvariable=value,width=width).pack(side='left',padx=(0,9))
         self.keys=tk.Listbox(root,height=3,exportselection=False)
         self.keys.pack(fill='x',padx=8)
         self.keys.bind('<Double-Button-1>',lambda event:self.seek_key())
+        self.ruler=tk.Canvas(root,height=108,background='#222b38',highlightthickness=0)
+        self.ruler.pack(fill='x',padx=8,pady=(4,0))
+        self.ruler.bind('<Configure>',lambda event:self.draw_ruler())
+        self.ruler.bind('<Button-1>',self.scrub)
+        self.ruler.bind('<B1-Motion>',self.scrub)
+        self.variables['preview_time'].trace_add('write',lambda *_:self.draw_ruler())
         self.status=tk.StringVar(value='Click a part to select it. Drag to move on the ground plane.')
         ttk.Label(root,textvariable=self.status,padding=8).pack(fill='x')
         root.protocol('WM_DELETE_WINDOW',self.close)
@@ -258,7 +312,7 @@ class Editor:
                 variable.set(self.preview_time)
             else:
                 variable.set(part[name])
-        available=('Transform',CAMERA) if 'asset' in part else (*TRACKS,CAMERA)
+        available=('Transform',ANIMATION,CAMERA) if 'asset' in part else (*TRACKS,CAMERA)
         self.selector.configure(values=available)
         if self.track.get() not in available:
             self.track.set('Transform')
@@ -335,8 +389,45 @@ class Editor:
 
     def refresh_keys(self):
         self.keys.delete(0,'end')
+        if self.track.get()==ANIMATION:
+            self.animation_form.pack(fill='x',before=self.keys)
+        else:
+            self.animation_form.pack_forget()
         for key in self.active_keys():
-            self.keys.insert('end',f"{key['time']:7.3f} s   {key['easing']}")
+            label=(key['clip'] or 'Stop') if self.track.get()==ANIMATION else key['easing']
+            self.keys.insert('end',f"{key['time']:7.3f} s   {label}")
+        self.draw_ruler()
+
+    def draw_ruler(self):
+        self.ruler.delete('all')
+        start=82
+        span=max(1,self.ruler.winfo_width()-start-12)
+        duration=number(self.scene.get('duration',1))
+        self.ruler.create_text(start,9,text='0 s',anchor='w',fill='#c2ccd9')
+        self.ruler.create_text(start+span,9,text=f'{duration:g} s',anchor='e',fill='#c2ccd9')
+        part=self.scene['parts'][self.active]
+        for i,track in enumerate(self.selector['values']):
+            y=28+21*i
+            self.ruler.create_text(8,y,text=track,anchor='w',fill='#c2ccd9')
+            self.ruler.create_line(start,y,start+span,y,fill='#49576b')
+            frames=self.scene.get('camera_keys',[]) if track==CAMERA else part.get('tracks',{}).get(track,[])
+            for frame in frames:
+                x=start+span*number(frame['time'])/duration
+                self.ruler.create_polygon(x-4,y,x,y-4,x+4,y,x,y+4,fill='#fbc17b')
+        try:
+            time=number(self.variables['preview_time'].get())
+        except ValueError:
+            return
+        if 0<=time<=duration:
+            x=start+span*time/duration
+            self.ruler.create_line(x,17,x,102,fill='#82b6f2')
+
+    def scrub(self,event):
+        duration=number(self.scene.get('duration',1))
+        span=max(1,self.ruler.winfo_width()-94)
+        seconds=max(0,min(duration-.001,duration*(event.x-82)/span))
+        self.preview_time=round(seconds,3)
+        self.variables['preview_time'].set(self.preview_time)
 
     def store_key(self):
         track=self.track.get()
@@ -351,8 +442,12 @@ class Editor:
                 camera_value(key)
                 keys=self.scene.setdefault('camera_keys',[])
             else:
-                key.update({f:self.variables[f].get() for f in TRACKS[track]})
-                track_value(track,key)
+                if track==ANIMATION:
+                    key.update({name:v.get() for name,v in self.anim_values.items()})
+                    animation_value(key)
+                else:
+                    key.update({f:self.variables[f].get() for f in TRACKS[track]})
+                    track_value(track,key)
                 part=self.scene['parts'][self.active]
                 keys=part.setdefault('tracks',{}).setdefault(track,[])
             keys[:]=sorted([k for k in keys if k['time']!=t]+[key],key=lambda k:k['time'])
@@ -374,10 +469,15 @@ class Editor:
             key=self.active_keys()[selection[0]]
             self.preview_time=key['time']
             self.variables['preview_time'].set(self.preview_time)
-            for field in CAMERA_FIELDS if self.track.get()==CAMERA else TRACKS[self.track.get()]:
-                value=key[field]
-                self.variables[field].set(', '.join(map(str,value)) if isinstance(value,list) else value)
-            self.easing.set(key['easing'])
+            track=self.track.get()
+            if track==ANIMATION:
+                for name in ANIMATION_FIELDS:
+                    self.anim_values[name].set(key[name])
+            else:
+                for field in CAMERA_FIELDS if track==CAMERA else TRACKS[track]:
+                    value=key[field]
+                    self.variables[field].set(', '.join(map(str,value)) if isinstance(value,list) else value)
+                self.easing.set(key['easing'])
 
     def add(self):
         if self.apply() and len(self.scene['parts'])<1000:

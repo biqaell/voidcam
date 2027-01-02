@@ -4,7 +4,15 @@ return function(field, decodeExpanded)
     local CHUNK, RESOLUTION = 8, 4
     local SPAN = CHUNK * RESOLUTION
     local CELL = V(1, 1, 1)
-    local AIR = Enum.Material.Air
+    local AIR, WATER = Enum.Material.Air, Enum.Material.Water
+    local materials = {
+        "Air", "Water", "Grass", "Slate", "Concrete", "Brick", "Sand", "WoodPlanks", "Rock",
+        "Glacier", "Snow", "Sandstone", "Mud", "Basalt", "Ground", "CrackedLava", "Asphalt",
+        "Cobblestone", "Ice", "LeafyGrass", "Salt", "Limestone", "Pavement",
+    }
+    local slots = {}
+    for i, name in materials do slots[name] = i-1 end
+    local EMPTY = table.freeze({AIR,0,0})
     local state = setmetatable({}, {__mode="k"})
     local methods = {}
 
@@ -36,22 +44,27 @@ return function(field, decodeExpanded)
         assert(typeof(material) == "EnumItem" and material.EnumType == Enum.Material, "Expected Terrain material")
     end
 
-    local function solid(material, amount)
-        return material ~= AIR and amount >= .5
+    local function shown(cell)
+        if cell[1] ~= AIR and cell[2] >= .5 then return cell[1] end
+        if cell[3] >= .5 then return WATER end
+        return AIR
     end
 
-    local function setCell(world, x, y, z, material, amount, changed)
+    local function setCell(world, x, y, z, material, amount, changed, liquid)
         local id = key(x, y, z)
-        local old = world.cells[id]
-        if amount == 0 or material == AIR then
-            material, amount = AIR, 0
-            world.cells[id] = nil
-        else
-            world.cells[id] = {material, amount}
+        local old = world.cells[id] or EMPTY
+        liquid = liquid or 0
+        if material == WATER then
+            material, amount, liquid = AIR, 0, amount
+        elseif material == AIR then
+            amount = 0
+        elseif amount == 1 then
+            liquid = 0
         end
-        local oldShown = old and solid(old[1], old[2]) or false
-        local newShown = solid(material, amount)
-        if oldShown == newShown and (not oldShown or old[1] == material) then return end
+        local cell = {material, amount, liquid}
+        world.cells[id] = if material == AIR and liquid == 0 then nil else cell
+        local oldSurface, newSurface = shown(old), shown(cell)
+        if oldSurface == newSurface then return end
         local cx, cy, cz = math.floor(x/CHUNK), math.floor(y/CHUNK), math.floor(z/CHUNK)
         local at = key(cx, cy, cz)
         local pools = world.chunks[at]
@@ -59,19 +72,19 @@ return function(field, decodeExpanded)
             pools = {}
             world.chunks[at] = pools
         end
-        local cell = V(x-cx*CHUNK, y-cy*CHUNK, z-cz*CHUNK)
-        if oldShown then
-            local chunk = pools[old[1].Name]
-            chunk.fill(cell, cell+CELL, false)
+        local localCell = V(x-cx*CHUNK, y-cy*CHUNK, z-cz*CHUNK)
+        if oldSurface ~= AIR then
+            local chunk = pools[oldSurface.Name]
+            chunk.fill(localCell, localCell+CELL, false)
             changed[chunk] = true
         end
-        if newShown then
-            local chunk = pools[material.Name]
+        if newSurface ~= AIR then
+            local chunk = pools[newSurface.Name]
             if not chunk then
-                chunk = field.new(world.holder, V(cx, cy, cz)*SPAN, RESOLUTION, V(CHUNK, CHUNK, CHUNK), material, true)
-                pools[material.Name] = chunk
+                chunk = field.new(world.holder, V(cx, cy, cz)*SPAN, RESOLUTION, V(CHUNK, CHUNK, CHUNK), newSurface, true)
+                pools[newSurface.Name] = chunk
             end
-            chunk.fill(cell, cell+CELL, true)
+            chunk.fill(localCell, localCell+CELL, true)
             changed[chunk] = true
         end
     end
@@ -109,60 +122,132 @@ return function(field, decodeExpanded)
         return start, finish
     end
 
+    local function samples(world, start, finish, sample)
+        local values = {}
+        for x = start.X, finish.X-1 do
+            local plane = {}
+            table.insert(values, plane)
+            for y = start.Y, finish.Y-1 do
+                local row = {}
+                table.insert(plane, row)
+                for z = start.Z, finish.Z-1 do
+                    local cell = world and world.cells[key(x,y,z)] or EMPTY
+                    table.insert(row, sample(cell))
+                end
+            end
+        end
+        return values
+    end
+
+    local function legacyMaterial(cell)
+        if cell[2] > 0 then return cell[1] end
+        return if cell[3] > 0 then WATER else AIR
+    end
+
+    local function legacyOccupancy(cell)
+        return if cell[2] > 0 then cell[2] else cell[3]
+    end
+
     function methods:ReadVoxels(region, resolution)
         local start, finish = regionBounds(region, resolution)
         local world = state[self]
-        local materials, occupancy = {}, {}
-        for x = start.X, finish.X-1 do
-            local materialPlane, amountPlane = {}, {}
-            table.insert(materials, materialPlane)
-            table.insert(occupancy, amountPlane)
-            for y = start.Y, finish.Y-1 do
-                local materialRow, amountRow = {}, {}
-                table.insert(materialPlane, materialRow)
-                table.insert(amountPlane, amountRow)
-                for z = start.Z, finish.Z-1 do
-                    local cell = world and world.cells[key(x, y, z)]
-                    table.insert(materialRow, cell and cell[1] or AIR)
-                    table.insert(amountRow, cell and cell[2] or 0)
-                end
-            end
-        end
-        return materials, occupancy
+        return samples(world,start,finish,legacyMaterial), samples(world,start,finish,legacyOccupancy)
     end
 
-    function methods:WriteVoxels(region, resolution, materials, occupancy)
-        local start, finish = regionBounds(region, resolution)
-        local size = finish - start
-        local function array(values, length)
-            assert(type(values) == "table" and #values == length, "Voxel array size must match the region")
-        end
-        array(materials, size.X)
-        array(occupancy, size.X)
-        -- Validate the entire input first. A bad row cannot partially edit the scene.
+    local function array(values, length)
+        assert(type(values) == "table" and #values == length, "Voxel array size must match the region")
+    end
+
+    local function checkAmount(value)
+        assert(type(value) == "number" and value >= 0 and value <= 1, "Expected occupancy from 0 to 1")
+    end
+
+    local function checkSolid(value)
+        checkMaterial(value)
+        assert(value ~= WATER, "Write water using LiquidOccupancy")
+    end
+
+    local function checkSlot(value)
+        assert(type(value) == "number" and value ~= 1 and materials[value+1], "Expected a configured solid material slot")
+    end
+
+    local function validate(values, size, check)
+        array(values, size.X)
         for x = 1, size.X do
-            array(materials[x], size.Y)
-            array(occupancy[x], size.Y)
+            array(values[x], size.Y)
             for y = 1, size.Y do
-                local materialRow, amountRow = materials[x][y], occupancy[x][y]
-                array(materialRow, size.Z)
-                array(amountRow, size.Z)
-                for z = 1, size.Z do
-                    checkMaterial(materialRow[z])
-                    local amount = amountRow[z]
-                    assert(type(amount) == "number" and amount >= 0 and amount <= 1, "Expected occupancy from 0 to 1")
-                end
+                local row = values[x][y]
+                array(row, size.Z)
+                for z = 1, size.Z do check(row[z]) end
             end
         end
-        local world, changed = storage(self), {}
+    end
+
+    local function write(terrain, start, finish, material, amount, liquid, index)
+        local world, changed = storage(terrain), {}
+        local size = finish - start
         for x = 1, size.X do
             for y = 1, size.Y do
                 for z = 1, size.Z do
-                    setCell(world, start.X+x-1, start.Y+y-1, start.Z+z-1, materials[x][y][z], occupancy[x][y][z], changed)
+                    local wx,wy,wz = start.X+x-1, start.Y+y-1, start.Z+z-1
+                    local old = world.cells[key(wx,wy,wz)] or EMPTY
+                    local kind = if material then material[x][y][z] else old[1]
+                    if index then kind = Enum.Material[materials[index[x][y][z]+1]] end
+                    local solid = if amount then amount[x][y][z] else old[2]
+                    local water = if liquid then liquid[x][y][z] elseif liquid == false then 0 else old[3]
+                    setCell(world,wx,wy,wz,kind,solid,changed,water)
                 end
             end
         end
         rebuild(changed)
+    end
+
+    function methods:WriteVoxels(region, resolution, material, occupancy)
+        local start, finish = regionBounds(region, resolution)
+        local size = finish - start
+        validate(material,size,checkMaterial)
+        validate(occupancy,size,checkAmount)
+        write(self,start,finish,material,occupancy,false,nil)
+    end
+
+    local readers = {
+        SolidMaterial=function(cell) return cell[1] end,
+        SolidOccupancy=function(cell) return cell[2] end,
+        LiquidOccupancy=function(cell) return cell[3] end,
+        SolidMaterialIndex=function(cell) return slots[cell[1].Name] or 0 end,
+    }
+
+    function methods:ReadVoxelChannels(region,resolution,channelIds)
+        local start, finish = regionBounds(region,resolution)
+        assert(type(channelIds) == "table", "Expected an array of Terrain channel names")
+        local result = {Size=finish-start}
+        for _, id in channelIds do
+            local reader = readers[id]
+            assert(reader, "Unsupported Terrain channel")
+            result[id] = samples(state[self],start,finish,reader)
+        end
+        return result
+    end
+
+    function methods:WriteVoxelChannels(region,resolution,channels)
+        local start, finish = regionBounds(region,resolution)
+        assert(type(channels) == "table", "Expected Terrain channel arrays")
+        assert(not (channels.SolidMaterial and channels.SolidMaterialIndex), "Specify one solid material channel")
+        local size = finish-start
+        for id, checker in {
+            SolidMaterial=checkSolid, SolidMaterialIndex=checkSlot,
+            SolidOccupancy=checkAmount, LiquidOccupancy=checkAmount,
+        } do
+            if channels[id] ~= nil then validate(channels[id],size,checker) end
+        end
+        for id in channels do assert(id == "Size" or readers[id], "Unsupported Terrain channel") end
+        write(self,start,finish,channels.SolidMaterial,channels.SolidOccupancy,channels.LiquidOccupancy,channels.SolidMaterialIndex)
+    end
+
+    function methods:FillRegion(region,resolution,material)
+        local start,finish = regionBounds(region,resolution)
+        checkMaterial(material)
+        filled(self,start*resolution,finish*resolution,material,function() return true end)
     end
 
     function methods:FillBlock(frame,size,material)
@@ -193,12 +278,6 @@ return function(field, decodeExpanded)
         state[self]=nil
     end
 
-    local legacyMaterials = {
-        "Air", "Water", "Grass", "Slate", "Concrete", "Brick", "Sand", "WoodPlanks", "Rock",
-        "Glacier", "Snow", "Sandstone", "Mud", "Basalt", "Ground", "CrackedLava", "Asphalt",
-        "Cobblestone", "Ice", "LeafyGrass", "Salt", "Limestone", "Pavement",
-    }
-
     -- Layout verified against a Studio place. X is the fastest-varying voxel axis.
     local function importGrid(terrain, data)
         assert(string.sub(data, 1, 2) == string.char(1, 5), "Unsupported legacy SmoothGrid version or chunk size")
@@ -226,29 +305,29 @@ return function(field, decodeExpanded)
             local index = 0
             while index < 32768 do
                 local flag = byte()
-                local name = legacyMaterials[flag%64+1]
+                local name = materials[flag%64+1]
                 assert(name, "Unknown SmoothGrid material")
                 local amount = if bit32.btest(flag,64) then (byte()+1)/256 else 1
-                local extra = 0
+                local extra, liquid = 0, 0
                 if bit32.btest(flag,128) then
                     extra = byte()
-                    if extra == 0 then byte() end -- Additional liquid occupancy in a solid cell.
+                    if extra == 0 then liquid = (byte()+1)/256 end
                 end
                 local stop = index+extra+1
                 assert(stop <= 32768, "SmoothGrid run crosses a chunk boundary")
-                if name ~= "Air" then
+                if name ~= "Air" or liquid > 0 then
                     active += extra+1
                     assert(active <= 131072, "SmoothGrid exceeds the occupied voxel budget")
-                    table.insert(runs, {cx,cy,cz,index,stop,Enum.Material[name],amount})
+                    table.insert(runs, {cx,cy,cz,index,stop,Enum.Material[name],amount,liquid})
                 end
                 index = stop
             end
         end
         local world, changed = storage(terrain), {}
         for _, run in runs do
-            local x,y,z,first,stop,material,amount = table.unpack(run)
+            local x,y,z,first,stop,material,amount,liquid = table.unpack(run)
             for i = first, stop-1 do
-                setCell(world, x*32+i%32, y*32+math.floor(i/1024), z*32+math.floor(i/32)%32, material, amount, changed)
+                setCell(world, x*32+i%32, y*32+math.floor(i/1024), z*32+math.floor(i/32)%32, material, amount, changed, liquid)
             end
         end
         rebuild(changed)
@@ -259,12 +338,12 @@ return function(field, decodeExpanded)
             return
         end
         local cells = {}
-        decodeExpanded(data, legacyMaterials, function(...)
+        decodeExpanded(data, materials, function(...)
             table.insert(cells, {...})
         end)
         local world, changed = storage(terrain), {}
         for _, cell in cells do
-            setCell(world, cell[1], cell[2], cell[3], cell[4], cell[5], changed)
+            setCell(world, cell[1], cell[2], cell[3], cell[4], cell[5], changed, cell[6])
         end
         rebuild(changed)
     end

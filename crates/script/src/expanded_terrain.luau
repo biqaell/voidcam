@@ -77,13 +77,8 @@ return function(entries, materialNames, accept)
                     local slot = if mat then string.byte(data,mat+cell) else 0
                     local liquid = if water then string.byte(data,water+cell) else 0
                     if slot == 0 and liquid == 0 then continue end
-                    local amount
-                    if slot == 0 then
-                        slot = 1
-                        amount = if liquid == 255 then 1 else liquid/256
-                    else
-                        amount = ((if solid then string.byte(data,solid+cell) else 0)+1)/256
-                    end
+                    local amount = if slot == 0 then 0 else ((if solid then string.byte(data,solid+cell) else 0)+1)/256
+                    local liquidAmount = if liquid == 255 then 1 else liquid/256
                     local name = materialNames[slot+1]
                     assert(name, "Custom Expanded Terrain material slots are unsupported")
                     active += 1
@@ -92,7 +87,7 @@ return function(entries, materialNames, accept)
                         baseX+2*math.floor(place/8)%16+math.floor(cell/4),
                         baseY+2*math.floor(place/64)+math.floor(cell/2)%2,
                         baseZ+2*(place%8)+cell%2,
-                        Enum.Material[name], amount
+                        Enum.Material[name], amount, liquidAmount
                     )
                 end
             end

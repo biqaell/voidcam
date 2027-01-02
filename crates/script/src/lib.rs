@@ -346,6 +346,14 @@ impl Runtime {
         mesh::install(&lua)?;
         synth::install(&lua)?;
         stage::install(&lua, &r)?;
+        r.set(
+            "inputPrelude",
+            lua.load(include_str!("input.luau")).into_function()?,
+        )?;
+        r.set(
+            "playersPrelude",
+            lua.load(include_str!("players.luau")).into_function()?,
+        )?;
 
         r.set(
             "vectorMeta",

@@ -111,7 +111,9 @@ after excavation and verifies the new surface with exact queries.
 Use `workspace.Terrain:FillBlock(cf, size, material)`, `:FillBall(center, radius, material)`
 or `:Clear()`. Fills sample four-stud voxel centres, accept rotated block frames and use
 Air to carve. `ReadVoxels(region, 4)` and `WriteVoxels(region, 4, materials, occupancy)`
-exchange nested arrays in X, Y, Z axis order. Use `Region3:ExpandToGrid(4)` as needed.
+exchange nested arrays in X, Y, Z axis order. `ReadVoxelChannels` and
+`WriteVoxelChannels` expose standard material indices and independent solid and
+liquid occupancies. `FillRegion` fills an aligned region. Use `Region3:ExpandToGrid(4)` as needed.
 Writes check each array before editing. Each operation is limited to 32,768 cells.
 Occupancy remains fractional in the arrays. Preview surfaces and collisions use a
 0.5 threshold. Standalone water is queryable, non-solid, and skipped by
@@ -121,8 +123,8 @@ Legacy SmoothGrid and inline Expanded Terrain VXFG v2 in local `.rbxl` and `.rbx
 places open into the same editable store before scene scripts start. Import is limited
 to 131,072 non-air cells. Expanded level-3 chunks provide voxel data. Coarser copies are
 skipped. Bundle references and custom material slots require an external workflow.
-The preview uses four-stud geometry. Additional liquid in a solid voxel, Roblox's
-smooth surface reconstruction and round-trip saving into Studio are outside this
+The preview uses four-stud geometry. Roblox's smooth surface reconstruction and
+round-trip saving into Studio are outside this
 implementation.
 
 Use `python tools/import_smoothgrid.py saved-place.rbxlx terrain_fill.luau` for a

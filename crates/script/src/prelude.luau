@@ -482,14 +482,6 @@ function M.CollectionService:GetInstanceRemovedSignal(tag)
 	return R.signal(self, "tag-removed:" .. tag)
 end
 
-M.Players = {}
-function M.Players:GetPlayers()
-	return {}
-end
-function M.Players:GetPlayerFromCharacter()
-	return nil
-end
-
 M.Lighting = {}
 function M.Lighting:GetMinutesAfterMidnight()
 	return self.ClockTime * 60
@@ -640,6 +632,20 @@ local readers = {
 	end,
 }
 local stageMethods = {}
+local function stageMethod(name, implementation)
+    stageMethods[name] = function(self, ...)
+        assert(self == Stage, "Call Stage:"..name.." with a colon")
+        return implementation(...)
+    end
+end
+local input, queue = R.inputPrelude(R)
+M.UserInputService = input
+stageMethod("QueueInput", queue)
+local players, remote, add, remove, inbound = R.playersPrelude(R)
+M.Players, M.RemoteEvent = players, remote
+stageMethod("AddTestPlayer", add)
+stageMethod("RemoveTestPlayer", remove)
+stageMethod("ReceiveTestRemote", inbound)
 function stageMethods:Import(path)
 	if self ~= Stage then
 		error("Call it with a colon: Stage:Import(\"file.glb\")")
@@ -656,7 +662,7 @@ Stage = setmetatable({}, {
 		if read then
 			return read()
 		end
-		return stageMethods[key] or error(`'{key}' is not a member of Stage. Available: Import, Finish, Duration, FPS, Size, Time`)
+		return stageMethods[key] or error(`'{key}' is not a member of Stage. Available: Import, Finish, QueueInput, AddTestPlayer, RemoveTestPlayer, ReceiveTestRemote, Duration, FPS, Size, Time`)
 	end,
 	__newindex = function(_, key, value)
 		if key ~= "Duration" then

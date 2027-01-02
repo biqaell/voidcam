@@ -1,12 +1,13 @@
 //! Script loading, `require`, virtual time, output, and the `Stage` global.
 
 use crate::instance::I;
-use crate::types::V2;
+use crate::types::{V2, V3};
 use crate::{EPOCH, State, errors, fail, state};
 use mlua::chunk::ChunkMode;
 use mlua::{Function, Lua, Table};
 use std::path::{Path, PathBuf};
 use voidcam_core::Id;
+use voidcam_core::Value;
 
 const MAX_SOURCE: u64 = 8 << 20;
 
@@ -177,10 +178,75 @@ pub fn install(lua: &Lua, r: &Table) -> mlua::Result<()> {
     r.set("moduleKey", lua.create_function(module_key)?)?;
     r.set("import", lua.create_function(import)?)?;
     r.set(
+        "inputObject",
+        lua.create_function(
+            |lua,
+             (device, key, phase, V3(position), V3(delta)): (
+                mlua::Value,
+                mlua::Value,
+                mlua::Value,
+                V3,
+                V3,
+            )| {
+                let device = crate::types::enum_from(&device, "UserInputType")?;
+                let key = crate::types::enum_from(&key, "KeyCode")?;
+                let phase = crate::types::enum_from(&phase, "UserInputState")?;
+                let st = state(lua);
+                st.count_new(1)?;
+                let id = {
+                    let dom = &mut st.shared.borrow_mut().dom;
+                    let id = dom.create("InputObject");
+                    dom.set(id, "UserInputType", Value::Enum(device));
+                    dom.set(id, "KeyCode", Value::Enum(key));
+                    dom.set(id, "UserInputState", Value::Enum(phase));
+                    dom.set(id, "Position", Value::Vector3(position));
+                    dom.set(id, "Delta", Value::Vector3(delta));
+                    id
+                };
+                let input = st.instance(lua, id)?;
+                // Unparented input snapshots are only retained by the event queue or scripts.
+                st.dying.borrow_mut().insert(id);
+                Ok(input)
+            },
+        )?,
+    )?;
+    r.set(
         "time",
         lua.create_function(|lua, ()| Ok(state(lua).time.get()))?,
     )?;
     r.set("epoch", EPOCH)?;
+    r.set(
+        "makePlayer",
+        lua.create_function(
+            |lua, (I(service), name, user_id, local): (I, String, i32, bool)| {
+                let st = state(lua);
+                st.count_new(1)?;
+                let id = {
+                    let dom = &mut st.shared.borrow_mut().dom;
+                    let id = dom.create("Player");
+                    dom.get_mut(id).expect("new instance").name = name;
+                    dom.set(id, "UserId", Value::Number(f64::from(user_id)));
+                    if local {
+                        dom.set(service, "LocalPlayer", Value::Ref(Some(id)));
+                    }
+                    id
+                };
+                st.reparent(lua, id, Some(service))?;
+                st.instance(lua, id)
+            },
+        )?,
+    )?;
+    r.set(
+        "clearLocalPlayer",
+        lua.create_function(|lua, I(service): I| {
+            state(lua)
+                .shared
+                .borrow_mut()
+                .dom
+                .set(service, "LocalPlayer", Value::Ref(None));
+            Ok(())
+        })?,
+    )?;
     r.set("fps", state(lua).options.fps)?;
     r.set("size", V2(crate::screen(&state(lua).options)))?;
     r.set(

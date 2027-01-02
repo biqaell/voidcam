@@ -17,7 +17,8 @@ fn identity_and_tree() {
         assert(p:FindFirstAncestor("Model") == m and p:FindFirstAncestorOfClass("Workspace") == workspace)
         assert(p:FindFirstAncestorWhichIsA("PVInstance") == m)
         assert(p:IsDescendantOf(workspace) and workspace:IsAncestorOf(p) and p:GetFullName() == "Workspace.Model.Leg")
-        assert(#workspace:GetDescendants() == 3 and #m:GetChildren() == 1)
+        assert(#workspace:GetDescendants() == 4 and #m:GetChildren() == 1)
+        assert(workspace.Terrain:IsA("Terrain"))
         assert(game.Workspace == workspace and game:GetService("Workspace") == workspace and game.Lighting:IsA("Lighting"))
         assert(workspace.CurrentCamera.ClassName == "Camera" and workspace.CurrentCamera.FieldOfView == 70)
         assert(workspace.CurrentCamera.ViewportSize == Vector2.new(1280, 720))
@@ -169,7 +170,7 @@ fn destroy_and_collect() {
             game:GetService("Debris"):AddItem(x, 0.1)
         end
         task.wait(0.2)
-        assert(#workspace:GetChildren() == 1)
+        assert(#workspace:GetChildren() == 2 and workspace.Terrain.Parent == workspace)
         "#,
     );
     s.rt.lua.gc_collect().unwrap();
@@ -389,7 +390,7 @@ fn everyday_roblox_code() {
         fails("PhysicalProperties is not supported yet", function() return PhysicalProperties.new(1, 1, 1) end)
         "#,
     );
-    assert!(out.len() == 1 && out[0].contains("LocalPlayer"), "{out:?}");
+    assert!(out.is_empty(), "{out:?}");
 }
 
 #[test]

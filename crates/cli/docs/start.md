@@ -59,15 +59,17 @@ Run `python tools/scene_editor.py --exe target/release/voidcam.exe` from the Voi
 checkout on a desktop with Tk installed. Position blocks in the top view or use the
 form for transform, dimensions, colour, camera and preview time. Import a GLB, glTF,
 RBXM or RBXMX under the scene folder. Imported models retain their materials and
-use a transform track. The preview shows their actual geometry; the top view uses
+use transform and animation tracks. The preview shows their actual geometry; the top view uses
 a placement proxy. Keep the files the asset references inside the project as well.
 Save editable JSON or export Luau next to the assets or in an ancestor folder.
 
 Choose Transform, Size, Color or Camera under Track keys. Set the preview time and
 save the values currently in the form as a key. The Camera track keys viewpoint,
 focus and field of view. Use Apply for the base pose or double-click a key to load
-its values into the form. Scenes without camera keys retain start/end interpolation.
-Preview calls `voidcam shot` at the requested time.
+its values into the form. Click or drag the time ruler to move the playhead across the visible tracks. Scenes without camera keys retain start/end interpolation.
+Select Animation on an imported model and enter a clip name from its AnimationController.
+Add a cue to play it at the selected time, with speed and fade in seconds. Leave the clip
+name empty to cue a stop. Preview calls `voidcam shot` at the requested time.
 
 The examples under `examples/production` include animated faces, exact mesh casts,
 editable voxel chunks, and a deterministic local session replay. The replay
@@ -86,5 +88,24 @@ the stick. Losing focus stops movement.
 Clients receive snapshots from one authoritative loopback server. The host rejects
 stale sequence numbers and records inputs received on its clock. Stop the host
 with Ctrl+C to save its input log, then provide that log to
-`examples/production/captured_session_probe.luau`. This is a local rehearsal
-protocol. It does not emulate Roblox RemoteEvents, datastores, or online sessions.
+`examples/production/captured_session_probe.luau`. The host capture contains authoritative movement cues for all clients.
+To record one client's device cues, start it with `--device-cues input.luau`.
+Run the resulting module with `require("./input")(0)` at scene start. Each cue
+calls `Stage:QueueInput` on the virtual clock and dispatches `UserInputService` events
+for keyboard, mouse or gamepad. Simulated input supports key state, mouse position,
+gamepad state and last-input-type lookups.
+
+Use `Stage:AddTestPlayer(name, userId, isLocal)` to make a player for a rehearsal.
+Choose at most one local player. `Stage:ReceiveTestRemote(player, event, ...)` queues
+`RemoteEvent.OnServerEvent` as that test player. Ordinary `FireServer`, `FireClient`,
+and `FireAllClients` dispatch between the server and selected client within the same VM.
+`Stage:RemoveTestPlayer(player)` triggers removal. Separate client VMs, live Roblox
+replication, automatic character spawning and datastores are outside this test environment.
+
+
+For a rehearsal across hosts, supply the server certificate and private key to
+`host --listen <IPv4> --certificate <chain> --private-key <key> --join-key-file <file>`.
+Pass `client --host <certificate hostname> --ca-file <trust anchor> --join-key-file <file>`
+on each client. The same join key is supplied as a local file. The client verifies
+the certificate and hostname. The relay expires a disconnected client after five seconds
+without input or a snapshot request, then records its leave.

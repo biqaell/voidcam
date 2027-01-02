@@ -17,7 +17,7 @@ that get no shadow because there are too many are only warned about by `shot` an
 | `SurfaceGui`, `ViewportFrame`, `VideoFrame` | `Decal`, `Texture`, `BillboardGui` |
 | Spatial occlusion, HRTF and `SoundEffect` | Camera-relative balance via `SpatialSound`; `Reverb` in `Synth` |
 | FaceControls on Roblox heads without GLB targets | Map GLB target names to FaceControls or drive MeshPart morph attributes |
-| Native `Players`, `UserInputService` and Roblox networking or `DataStore` | Capture keyboard, mouse or XInput movement through the loopback rehearsal tool and replay on the virtual clock |
+| Live device events inside the renderer, full Roblox multiplayer or `DataStore` | Capture keyboard, mouse or XInput through the loopback rehearsal tool. Replay virtual input and test-player remotes in one VM. |
 
 Properties that are accepted but have no effect yet give a warning once, for example `Camera.ProjectionType`,
 `MaterialVariant`, `Decal.NormalMap`, `ParticleEmitter.WarpEnabled`, `Sound.LoopRegion`, `Sky.SunAngularSize`, and the LUT in

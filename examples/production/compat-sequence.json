@@ -37,6 +37,13 @@
         0,
         2
       ]
+    },
+    {
+      "scene": "native_session_probe.luau",
+      "seconds": [
+        0,
+        2
+      ]
     }
   ]
 }

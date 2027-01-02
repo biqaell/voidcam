@@ -52,7 +52,9 @@ pub fn load(path: &Path, dom: &mut Dom, assets: &mut Assets) -> Result<Loaded> {
             if item.class == "Terrain" {
                 load_grid(assets, id, item, &mut warn);
             }
-            fill(dom, id, item, &ids, &mut warn);
+            let has_voxels =
+                assets.smooth_grids.contains_key(&id) || assets.expanded_grids.contains_key(&id);
+            fill(dom, id, item, &ids, &mut warn, has_voxels);
         }
     }
     relink(path, dom, assets, ids.values().copied(), &mut warn);
@@ -111,6 +113,7 @@ fn fill(
     item: &rbx_dom_weak::Instance,
     ids: &HashMap<Ref, Id>,
     warn: &mut Warnings,
+    has_voxels: bool,
 ) {
     let class = item.class.as_str();
     let mut sorted: Vec<_> = item.properties.iter().collect();
@@ -119,6 +122,10 @@ fn fill(
     for (name, value) in sorted {
         let name = name.as_str();
         match (name, value) {
+            // Collision columns are regenerated from imported cells at runtime.
+            ("PhysicsGrid", Variant::BinaryString(_)) if class == "Terrain" && has_voxels => {
+                continue;
+            }
             ("SmoothGrid", Variant::BinaryString(_))
             | ("VoxelGridAssetContentMap", Variant::AssetContentMap(_))
                 if class == "Terrain" =>

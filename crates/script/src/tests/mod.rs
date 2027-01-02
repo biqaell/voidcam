@@ -433,7 +433,7 @@ fn output_is_bounded() {
     s.run(
         "for i = 1, 6000 do print(i, 'a', nil, true) end warn('x')
         game:GetService('RunService').Heartbeat:Connect(function() print('lagi') end)
-        game:GetService('UserInputService').InputBegan:Connect(print)",
+        Instance.new('Part').Touched:Connect(print)",
     )
     .unwrap();
     let out = s.rt.take_output();
